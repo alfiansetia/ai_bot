@@ -146,6 +146,22 @@ class MySQLChatRepository:
                 term.strip(".,!?;:()[]{}\"'").casefold()
                 for term in search_query.split()
                 if len(term.strip(".,!?;:()[]{}\"'")) >= 3
+                and term.strip(".,!?;:()[]{}\"'").casefold()
+                not in {
+                    "aku",
+                    "apa",
+                    "aja",
+                    "deh",
+                    "dong",
+                    "itu",
+                    "kalo",
+                    "kalau",
+                    "kamu",
+                    "maksudnya",
+                    "saya",
+                    "sih",
+                    "yang",
+                }
             )
         )[:8]
         if chat_id > 0:

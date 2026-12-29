@@ -200,7 +200,7 @@ docker compose down
 - Voice tidak ditranskrip otomatis. Admin harus membalas voice note dengan `/transcribe`; audio hanya disimpan sementara di memori, bukan disk.
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
 - Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
-- Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Tool rekap dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
+- Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Pertanyaan private yang merujuk ke hal sebelumnya juga memicu pencarian kata kunci di riwayat chat private user itu. Tool rekap grup dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
 - Webhook menyimpan `update_id` yang sudah diproses selama 30 hari agar retry Telegram tidak membuat balasan duplikat.
 
 ## Pengembangan lokal
