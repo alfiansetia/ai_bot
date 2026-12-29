@@ -13,7 +13,9 @@ class OpenAICompatibleResponder:
             timeout=settings.request_timeout_seconds,
             headers={"Authorization": f"Bearer {settings.ai_api_key}"},
         )
+        self.prompts = prompts
         self.system_prompt = prompts.load_system_prompt()
+        self.non_admin_policy = prompts.load_non_admin_policy()
 
     async def close(self) -> None:
         await self.client.aclose()
@@ -23,10 +25,13 @@ class OpenAICompatibleResponder:
         messages: list[dict[str, object]],
         tools: list[dict[str, object]],
         persona: str | None = None,
+        is_admin: bool = False,
     ) -> AICompletion:
         request_messages = [
             {"role": "system", "content": self.system_prompt},
         ]
+        if not is_admin:
+            request_messages.append({"role": "system", "content": self.non_admin_policy})
         if persona:
             request_messages.append(
                 {

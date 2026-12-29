@@ -62,11 +62,17 @@ class RespondToMessage:
         ]
         messages.append({"role": "user", "content": question.text})
         tools = [HISTORY_SEARCH_TOOL] if question.allow_history_search else []
-        persona = await self.preferences.get_persona(question.user.user_id)
+        persona = (
+            await self.preferences.get_persona(question.user.user_id)
+            if question.is_admin
+            else None
+        )
 
         response: str | None = None
         for _ in range(4):
-            completion = await self.ai_responder.complete(messages, tools, persona)
+            completion = await self.ai_responder.complete(
+                messages, tools, persona, question.is_admin
+            )
             if not completion.tool_calls:
                 response = completion.text
                 break

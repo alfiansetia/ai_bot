@@ -42,7 +42,11 @@ def create_router(
                 language_code=user.language_code,
             ),
             text=prompt.strip(),
-            allow_history_search=message.chat.type != ChatType.PRIVATE,
+            allow_history_search=(
+                message.chat.type != ChatType.PRIVATE
+                and user.id in settings.allowed_admin_ids
+            ),
+            is_admin=user.id in settings.allowed_admin_ids,
         )
 
     async def archive_group_message(
@@ -95,15 +99,16 @@ def create_router(
         menu = (
             "<b>Yang bisa saya lakukan</b>\n\n"
             "• <b>Chat:</b> kirim pesan teks di private.\n"
-            "• <b>Tanya di grup:</b> mention saya atau gunakan "
-            "<code>/ask pertanyaan</code>.\n"
+            "• <b>Tanya di grup:</b> semua anggota bisa mention saya untuk pertanyaan umum; "
+            "admin juga bisa memakai <code>/ask pertanyaan</code>.\n"
             "• <b>Rekap obrolan:</b> mention saya lalu minta rekap, misalnya "
             "<code>@bot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
             "• <b>Transkrip voice:</b> balas voice note dengan "
             "<code>/transcribe</code>; voice tidak diproses otomatis.\n\n"
             "• <b>Persona pribadi:</b> <code>/persona gaya yang kamu mau</code>; "
             "<code>/persona reset</code> untuk kembali ke default.\n\n"
-            "Akses bot dibatasi ke admin yang tercantum di <code>ADMIN_USER_IDS</code>."
+            "Anggota grup dapat mention saya untuk pertanyaan umum. Fitur rekap, "
+            "voice, dan persona hanya tersedia untuk admin."
         )
         await message.reply(
             menu,
@@ -113,9 +118,13 @@ def create_router(
 
     @router.message(Command("menu"))
     async def menu_command(message: Message) -> None:
-        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
-            if message.chat.type == ChatType.PRIVATE:
-                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+        if message.from_user is None:
+            return
+        if (
+            message.chat.type == ChatType.PRIVATE
+            and message.from_user.id not in settings.allowed_admin_ids
+        ):
+            await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
             return
         await send_menu(message)
 
@@ -208,8 +217,6 @@ def create_router(
             await process(message, message.text)
             return
         await archive_group_message(message)
-        if message.from_user.id not in settings.allowed_admin_ids:
-            return
         me = await bot.get_me()
         if not me.username:
             return

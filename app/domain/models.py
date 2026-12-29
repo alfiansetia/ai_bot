@@ -18,6 +18,7 @@ class IncomingQuestion:
     user: TelegramUserProfile
     text: str
     allow_history_search: bool = False
+    is_admin: bool = False
 
 
 @dataclass(frozen=True)

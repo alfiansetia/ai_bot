@@ -25,7 +25,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - MySQL sebagai penyimpanan users, conversations, dan messages.
 - Hanya merespons mention bot atau command `/ask` di grup; chat pribadi menerima pesan teks biasa.
 - Mengarsipkan pesan teks grup secara terpisah untuk pencarian/rekap dengan tool calling.
-- Hanya Telegram user ID yang di-allowlist yang dapat menggunakan bot di private maupun grup.
+- Hanya Telegram user ID yang di-allowlist dapat menggunakan bot di private dan fitur admin; semua anggota grup boleh mention bot untuk penggunaan umum dengan guardrail.
 - Voice note hanya ditranskrip setelah admin membalasnya dengan `/transcribe`; audio diproses dari buffer memori tanpa disimpan ke disk, lalu transkrip diproses seperti pertanyaan teks.
 - Command `/menu` dan mention `@bot /menu` menampilkan daftar kemampuan dan cara pakainya.
 - Persona/style dapat disimpan per user tanpa mengubah system prompt global atau preferensi user lain.
@@ -60,6 +60,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-12:** Admin dapat meminta daftar aksi bot melalui `/menu` di private/grup atau mention `/menu` di grup.
 - **FR-13:** Aplikasi menyediakan endpoint webhook Telegram yang memvalidasi secret token dan endpoint health check.
 - **FR-14:** Admin dapat membaca, mengatur, dan mereset persona pribadinya melalui `/persona`.
+- **FR-15:** Pesan grup dari non-admin hanya memanggil AI dengan kebijakan guardrail khusus; tool pencarian riwayat dan tool admin tidak tersedia.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.

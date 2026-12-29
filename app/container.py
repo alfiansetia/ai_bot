@@ -38,8 +38,11 @@ class ApplicationContainer:
             minsize=1,
             maxsize=10,
         )
-        prompt_path = Path(__file__).resolve().parents[1] / ".ai" / "prompts" / "system.md"
-        prompts = FilePromptRepository(prompt_path)
+        prompt_dir = Path(__file__).resolve().parents[1] / ".ai" / "prompts"
+        prompts = FilePromptRepository(
+            prompt_path=prompt_dir / "system.md",
+            non_admin_policy_path=prompt_dir / "non_admin.md",
+        )
         self.ai_responder = OpenAICompatibleResponder(prompts)
         self.audio_transcriber = OpenAIAudioTranscriber()
         chat_repository = MySQLChatRepository(self.pool)

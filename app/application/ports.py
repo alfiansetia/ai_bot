@@ -29,11 +29,14 @@ class AIResponder(Protocol):
         messages: list[dict[str, object]],
         tools: list[dict[str, object]],
         persona: str | None = None,
+        is_admin: bool = False,
     ) -> AICompletion: ...
 
 
 class PromptRepository(Protocol):
     def load_system_prompt(self) -> str: ...
+
+    def load_non_admin_policy(self) -> str: ...
 
 
 class UserPreferencesRepository(Protocol):
