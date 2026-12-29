@@ -192,6 +192,7 @@ docker compose down
 ## Perilaku bot
 
 - Di private, hanya user ID di `ADMIN_USER_IDS` yang bisa memakai bot.
+- `/start` menampilkan sambutan dan menu; akses private tetap dibatasi ke admin.
 - Di grup, semua anggota bisa mention bot untuk pertanyaan umum dan memakai `/search` untuk pencarian publik. Non-admin memiliki guardrail dan tidak mendapat tool rekap chat.
 - Fitur `/ask`, rekap chat, persona, dan transkripsi voice dibatasi ke admin. Atur persona dengan `/persona gaya yang diinginkan`, reset dengan `/persona reset`.
 - Voice tidak ditranskrip otomatis. Admin harus membalas voice note dengan `/transcribe`; audio hanya disimpan sementara di memori, bukan disk.

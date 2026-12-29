@@ -147,6 +147,7 @@ def create_router(
             "• <code>/persona reset</code> — hapus persona dan kembali ke default.\n\n"
             "<b>Command yang tersedia</b>\n"
             "• <code>/menu</code> — tampilkan menu ini.\n"
+            "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
             "• <code>/ask pertanyaan</code> — tanya di grup (admin).\n"
             "• <code>/search kata kunci</code> — cari web (anggota grup; admin di private).\n"
             "• <code>/transcribe</code> — balas voice note untuk transkripsi (admin).\n"
@@ -159,6 +160,24 @@ def create_router(
             message_thread_id=message.message_thread_id,
             parse_mode="HTML",
         )
+
+    @router.message(Command("start"))
+    async def start_command(message: Message) -> None:
+        if message.from_user is None:
+            return
+        if (
+            message.chat.type == ChatType.PRIVATE
+            and message.from_user.id not in settings.allowed_admin_ids
+        ):
+            await message.reply(
+                "Bot ini private dan hanya dapat digunakan oleh admin. "
+                "Minta pengelola menambahkan Telegram user ID Anda ke ADMIN_USER_IDS."
+            )
+            return
+        await message.reply(
+            "Halo! Bot AI sudah aktif. Berikut kemampuan yang tersedia:"
+        )
+        await send_menu(message)
 
     @router.message(Command("menu"))
     async def menu_command(message: Message) -> None:
