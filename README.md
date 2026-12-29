@@ -1,6 +1,6 @@
 # Telegram AI Bot
 
-Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot menjawab ketika di-mention di grup (atau `/ask`), memakai konteks dari MySQL, dan meneruskan permintaan ke endpoint AI yang kompatibel dengan OpenAI Chat Completions.
+Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture dan **webhook saja** (long polling tidak digunakan). Bot menjawab ketika di-mention di grup (atau `/ask`), memakai konteks dari MySQL, dan meneruskan permintaan ke OpenAI.
 
 ## Prasyarat
 - Python 3.11+
@@ -23,7 +23,7 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    mysql -u root -p < schema.sql
    ```
 
-4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, dan `AI_API_KEY`. Default model chat adalah `gpt-4o-mini`; `AI_MODEL` dan `AI_BASE_URL` bisa diubah bila perlu. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma.
+4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, `AI_API_KEY`, `WEBHOOK_BASE_URL`, dan `WEBHOOK_SECRET_TOKEN`. Default model chat adalah `gpt-4o-mini`; `AI_MODEL` dan `AI_BASE_URL` bisa diubah bila perlu. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma.
 5. Jalankan aplikasi:
 
    ```bash
@@ -31,6 +31,22 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    ```
 
 Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin bisa mengirim pesan teks biasa. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+
+## Webhook deployment
+
+Aplikasi mendaftarkan webhook ke Telegram saat startup. Endpoint POST dibentuk dari `WEBHOOK_BASE_URL` + `WEBHOOK_PATH`; default path-nya `/telegram/webhook`. Contoh:
+
+```text
+https://bot.example.com/telegram/webhook
+```
+
+Domain harus mengarah ke server/reverse proxy dengan HTTPS valid. Proxy meneruskan request ke aplikasi pada `APP_HOST:APP_PORT` (default `0.0.0.0:8000`). Endpoint `GET /healthz` tersedia untuk health check. Telegram mengirim secret di header `X-Telegram-Bot-Api-Secret-Token`, yang divalidasi aplikasi. Jalankan dengan:
+
+```bash
+python -m app
+```
+
+Pastikan `WEBHOOK_BASE_URL` adalah origin HTTPS publik (jangan tambahkan `WEBHOOK_PATH` karena aplikasi menambahkannya sendiri). Atur `TRUSTED_PROXY_IPS` ke alamat proxy yang memang dipercaya jika memakai reverse proxy.
 
 Gunakan `/menu` untuk melihat kemampuan dan contoh pemakaian. Di grup, `@NamaBot /menu` juga menampilkan menu.
 
@@ -73,6 +89,7 @@ app/
     persistence/
   presentation/
     telegram/
+    webhook/
   container.py
 .ai/
   architecture.md

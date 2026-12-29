@@ -33,6 +33,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - AI provider dipanggil melalui adapter agar provider dapat diganti.
 - Prompt sistem dan aturan perilaku AI dikelola sebagai file di folder `.ai/`.
 - Struktur aplikasi mengikuti Clean Architecture dengan use case dan port terpisah dari adapter.
+- Telegram menerima update melalui webhook HTTPS; long polling tidak digunakan.
 - Konfigurasi dan secret hanya berasal dari environment variables.
 - Logging dasar dan penanganan error tanpa membocorkan secret.
 
@@ -56,6 +57,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-10:** Update pemicu AI hanya diproses jika `telegram_user_id` tercantum di `ADMIN_USER_IDS`.
 - **FR-11:** Voice note hanya ditranskrip setelah command `/transcribe` eksplisit dari admin; file audio tidak ditulis ke disk.
 - **FR-12:** Admin dapat meminta daftar aksi bot melalui `/menu` di private/grup atau mention `/menu` di grup.
+- **FR-13:** Aplikasi menyediakan endpoint webhook Telegram yang memvalidasi secret token dan endpoint health check.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -74,6 +76,8 @@ Gunakan `schema.sql` sebagai schema awal:
 
 ## 9. Konfigurasi yang dibutuhkan
 - `TELEGRAM_BOT_TOKEN`
+- `WEBHOOK_BASE_URL`, `WEBHOOK_PATH`, `WEBHOOK_SECRET_TOKEN`
+- `APP_HOST`, `APP_PORT`, `TRUSTED_PROXY_IPS`
 - `DATABASE_URL` atau konfigurasi host/user/password/database MySQL
 - `AI_PROVIDER`
 - `AI_API_KEY`
@@ -94,5 +98,5 @@ Gunakan `schema.sql` sebagai schema awal:
 - Adapter saat ini menargetkan format OpenAI Chat Completions. Provider yang tidak kompatibel memerlukan adapter khusus.
 - Dengan Privacy Mode aktif, bot hanya memperoleh update yang Telegram izinkan; bot tidak dapat membangun konteks dari obrolan grup yang tidak diterimanya.
 - Pengarsipan pesan grup memerlukan Privacy Mode dimatikan atau bot menjadi admin. Anggota grup perlu diberi tahu dan kebijakan retensi perlu ditentukan.
-- Deployment awal diasumsikan satu instance bot. Untuk banyak instance, polling perlu diganti/diatur dengan webhook dan koordinasi proses.
+- Deployment webhook awal diasumsikan satu instance bot; beberapa instance memerlukan desain koordinasi dan deduplikasi update.
 - Kebijakan retensi/penghapusan riwayat perlu ditentukan sebelum penggunaan produksi.

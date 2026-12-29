@@ -1,0 +1,85 @@
+import logging
+import re
+import secrets
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.types import Update
+from fastapi import FastAPI, HTTPException, Request
+
+from app.config import settings
+from app.container import ApplicationContainer
+from app.presentation.telegram.handlers import create_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    if not settings.webhook_base_url.startswith("https://"):
+        raise RuntimeError("WEBHOOK_BASE_URL harus berupa URL HTTPS publik")
+    if not settings.webhook_path.startswith("/"):
+        raise RuntimeError("WEBHOOK_PATH harus dimulai dengan '/'")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", settings.webhook_secret_token):
+        raise RuntimeError(
+            "WEBHOOK_SECRET_TOKEN wajib 1-256 karakter: huruf, angka, '_' atau '-'"
+        )
+
+    container = ApplicationContainer()
+    bot = Bot(
+        token=settings.telegram_bot_token,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+    )
+    dispatcher = Dispatcher()
+    try:
+        await container.start()
+        assert container.respond_to_message is not None
+        assert container.archive_group_message is not None
+        assert container.transcribe_voice_message is not None
+        dispatcher.include_router(
+            create_router(
+                container.respond_to_message,
+                container.archive_group_message,
+                container.transcribe_voice_message,
+            )
+        )
+        webhook_url = f"{settings.webhook_base_url.rstrip('/')}{settings.webhook_path}"
+        await bot.set_webhook(
+            url=webhook_url,
+            secret_token=settings.webhook_secret_token,
+            allowed_updates=dispatcher.resolve_used_update_types(),
+            drop_pending_updates=settings.webhook_drop_pending_updates,
+        )
+        application.state.bot = bot
+        application.state.dispatcher = dispatcher
+        logger.info("Telegram webhook registered at %s", settings.webhook_path)
+        yield
+    finally:
+        await container.close()
+        await bot.session.close()
+
+
+app = FastAPI(title="Telegram AI Bot", lifespan=lifespan)
+
+
+@app.get("/healthz")
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post(settings.webhook_path)
+async def telegram_webhook(request: Request) -> dict[str, bool]:
+    provided_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not secrets.compare_digest(provided_secret, settings.webhook_secret_token):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    try:
+        payload = await request.json()
+        update = Update.model_validate(payload, context={"bot": request.app.state.bot})
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid Telegram update")
+
+    await request.app.state.dispatcher.feed_update(request.app.state.bot, update)
+    return {"ok": True}

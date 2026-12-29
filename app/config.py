@@ -4,6 +4,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     telegram_bot_token: str = ""
     admin_user_ids: str = ""
+    webhook_base_url: str = ""
+    webhook_path: str = "/telegram/webhook"
+    webhook_secret_token: str = ""
+    webhook_drop_pending_updates: bool = False
+    app_host: str = "0.0.0.0"
+    app_port: int = 8000
+    trusted_proxy_ips: str = "127.0.0.1"
 
     mysql_host: str = "127.0.0.1"
     mysql_port: int = 3306
