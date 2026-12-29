@@ -97,7 +97,22 @@ async def readiness_check(request: Request) -> dict[str, object]:
             status_code=503,
             detail={"status": "not_ready", "checks": {"mysql": "unavailable"}},
         ) from error
-    return {"status": "ready", "checks": {"mysql": "ok"}}
+    try:
+        async with pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    "SELECT update_id FROM processed_webhook_updates LIMIT 0"
+                )
+    except Exception as error:
+        logger.warning("Required database schema is missing: %s", type(error).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "status": "not_ready",
+                "checks": {"mysql": "ok", "schema": "missing"},
+            },
+        ) from error
+    return {"status": "ready", "checks": {"mysql": "ok", "schema": "ok"}}
 
 
 @app.post(settings.webhook_path)
