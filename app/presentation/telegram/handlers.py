@@ -477,9 +477,18 @@ def create_router(
     async def start_command(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
+        user = message.from_user
+        await chat_access.record_user(
+            TelegramUserProfile(
+                user_id=user.id,
+                username=user.username,
+                first_name=user.first_name,
+                last_name=user.last_name,
+                language_code=user.language_code,
+            )
+        )
         if not await allowed_here(message):
             await acknowledge(message, bot)
-            user = message.from_user
             username = f"@{user.username}" if user.username else "tidak tersedia"
             profile = (
                 "Profil Telegram\n"
@@ -492,7 +501,6 @@ def create_router(
             await bot.send_message(message.chat.id, profile)
             return
         await acknowledge(message, bot)
-        user = message.from_user
         username = f"@{user.username}" if user.username else "tidak tersedia"
         profile = (
             "<b>Profil Telegram</b>\n"

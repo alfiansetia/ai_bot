@@ -1,9 +1,35 @@
 import aiomysql
 
+from app.domain.models import TelegramUserProfile
+
 
 class MySQLChatAccessRepository:
     def __init__(self, pool: aiomysql.Pool) -> None:
         self.pool = pool
+
+    async def record_user(self, user: TelegramUserProfile) -> None:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO users
+                        (telegram_user_id, username, first_name, last_name, language_code)
+                    VALUES (%s, %s, %s, %s, %s)
+                    AS incoming_user
+                    ON DUPLICATE KEY UPDATE
+                        username = incoming_user.username,
+                        first_name = incoming_user.first_name,
+                        last_name = incoming_user.last_name,
+                        language_code = incoming_user.language_code
+                    """,
+                    (
+                        user.user_id,
+                        user.username,
+                        user.first_name,
+                        user.last_name,
+                        user.language_code,
+                    ),
+                )
 
     async def observe_group(self, chat_id: int, title: str | None) -> bool:
         async with self.pool.acquire() as connection:

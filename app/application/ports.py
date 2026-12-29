@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from app.domain.models import AICompletion, IncomingQuestion
+from app.domain.models import AICompletion, IncomingQuestion, TelegramUserProfile
 
 
 class ConversationRepository(Protocol):
@@ -54,6 +54,8 @@ class WebhookUpdateTracker(Protocol):
 
 
 class ChatAccessRepository(Protocol):
+    async def record_user(self, user: TelegramUserProfile) -> None: ...
+
     async def observe_group(self, chat_id: int, title: str | None) -> bool: ...
 
     async def set_access(
