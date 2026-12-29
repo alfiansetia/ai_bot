@@ -26,7 +26,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - Hanya merespons mention bot atau command `/ask` di grup; chat pribadi menerima pesan teks biasa.
 - Mengarsipkan pesan teks grup secara terpisah untuk pencarian/rekap dengan tool calling.
 - Hanya Telegram user ID yang di-allowlist yang dapat menggunakan bot di private maupun grup.
-- Voice note admin ditranskrip dari buffer memori, tanpa menyimpan file audio ke disk, lalu diproses seperti pertanyaan teks.
+- Voice note hanya ditranskrip setelah admin membalasnya dengan `/transcribe`; audio diproses dari buffer memori tanpa disimpan ke disk, lalu transkrip diproses seperti pertanyaan teks.
 - Konteks disekat berdasarkan `telegram_chat_id` dan `thread_id`.
 - Riwayat yang dikirim ke provider dibatasi, dengan konfigurasi jumlah pesan.
 - AI provider dipanggil melalui adapter agar provider dapat diganti.
@@ -53,7 +53,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-8:** Prompt sistem dapat diubah tanpa mengubah kode adapter/provider.
 - **FR-9:** Tool AI hanya mencari dalam grup asal, dengan periode dan jumlah hasil yang dibatasi.
 - **FR-10:** Update pemicu AI hanya diproses jika `telegram_user_id` tercantum di `ADMIN_USER_IDS`.
-- **FR-11:** Voice note admin ditranskrip sebelum diteruskan ke use case chat dan file audio tidak ditulis ke disk.
+- **FR-11:** Voice note hanya ditranskrip setelah command `/transcribe` eksplisit dari admin; file audio tidak ditulis ke disk.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.

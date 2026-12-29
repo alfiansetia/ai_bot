@@ -89,37 +89,46 @@ def create_router(
             return
         await process(message, command.args or "")
 
+    @router.message(Command("transcribe"))
+    async def transcribe_command(message: Message, bot: Bot) -> None:
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            if message.chat.type == ChatType.PRIVATE:
+                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+            return
+        target = message.reply_to_message
+        if target is None or target.voice is None:
+            await message.reply(
+                "Balas voice note dengan /transcribe untuk meminta transkripsi.",
+                message_thread_id=message.message_thread_id,
+            )
+            return
+        voice = target.voice
+        if voice.file_size is not None and voice.file_size > settings.max_voice_bytes:
+            await message.reply("Voice terlalu besar untuk diproses.")
+            return
+        try:
+            buffer = io.BytesIO()
+            await bot.download(voice.file_id, destination=buffer)
+            audio_data = buffer.getvalue()
+            if len(audio_data) > settings.max_voice_bytes:
+                await message.reply("Voice terlalu besar untuk diproses.")
+                return
+            transcript = await transcribe_voice.execute(audio_data)
+            await archive_group_message(target, transcript)
+            await process(message, transcript)
+        except Exception:
+            logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
+            await message.reply(
+                "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
+                message_thread_id=message.message_thread_id,
+            )
+
     @router.message()
     async def on_message(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
         if message.voice is not None:
-            if message.from_user.id not in settings.allowed_admin_ids:
-                if message.chat.type == ChatType.PRIVATE:
-                    await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
-                return
-            if (
-                message.voice.file_size is not None
-                and message.voice.file_size > settings.max_voice_bytes
-            ):
-                await message.reply("Voice terlalu besar untuk diproses.")
-                return
-            try:
-                buffer = io.BytesIO()
-                await bot.download(message.voice.file_id, destination=buffer)
-                audio_data = buffer.getvalue()
-                if len(audio_data) > settings.max_voice_bytes:
-                    await message.reply("Voice terlalu besar untuk diproses.")
-                    return
-                transcript = await transcribe_voice.execute(audio_data)
-                await archive_group_message(message, transcript)
-                await process(message, transcript)
-            except Exception:
-                logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
-                await message.reply(
-                    "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
-                    message_thread_id=message.message_thread_id,
-                )
+            # Voice hanya diproses melalui command eksplisit /transcribe.
             return
         if not message.text:
             return
