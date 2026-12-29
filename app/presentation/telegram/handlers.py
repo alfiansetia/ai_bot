@@ -172,9 +172,7 @@ def create_router(
     async def ask_command(
         message: Message, command: CommandObject, bot: Bot
     ) -> None:
-        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
-            return
-        if not await allowed_here(message):
+        if message.from_user is None or not await allowed_here(message):
             return
         await acknowledge(message, bot)
         await archive_group_message(message)
@@ -218,12 +216,13 @@ def create_router(
         menu = welcome + (
             "<b>Menu — kemampuan bot</b>\n\n"
             "<b>1. Chat dan tanya jawab</b>\n"
-            "• Private: admin bisa mengirim pesan teks langsung.\n"
+            "• Private: user yang sudah diizinkan bisa mengirim pesan teks langsung.\n"
             "• Grup: semua anggota bisa mention <code>@NamaBot pertanyaan</code> untuk "
             "pertanyaan umum. Non-admin memakai guardrail tambahan.\n"
-            "• Admin di grup juga bisa memakai <code>/ask pertanyaan</code>.\n\n"
+            "• Semua anggota grup aktif bisa memakai <code>/ask pertanyaan</code>; "
+            "non-superadmin tetap memakai guardrail.\n\n"
             "<b>2. Cari informasi terbaru di web</b>\n"
-            "• Gunakan <code>/search kata kunci</code> di grup; admin juga bisa di private.\n"
+            "• Gunakan <code>/search kata kunci</code> di chat yang sudah diizinkan.\n"
             "• Pertanyaan yang menyebut berita/info “terbaru”, “hari ini”, atau “sekarang” "
             "akan memicu pencarian otomatis.\n"
             "• Jawaban menyertakan sumber jika tersedia.\n\n"
@@ -231,10 +230,10 @@ def create_router(
             "• Mention saya dan minta rekap, misalnya "
             "<code>@NamaBot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
             "• Pencarian hanya untuk grup asal; maksimal 90 hari dan 100 pesan.\n\n"
-            "<b>4. Transkrip voice (admin)</b>\n"
+            "<b>4. Transkrip voice</b>\n"
             "• Balas voice note dengan <code>/transcribe</code>.\n"
             "• Voice tidak diproses otomatis; audio diproses sementara di memori.\n\n"
-            "<b>5. Persona pribadi (admin)</b>\n"
+            "<b>5. Persona pribadi</b>\n"
             "• <code>/persona</code> — lihat persona saat ini.\n"
             "• <code>/persona gaya yang diinginkan</code> — atur gaya jawaban pribadi.\n"
             "• <code>/persona reset</code> — hapus persona dan kembali ke default.\n\n"
@@ -247,15 +246,16 @@ def create_router(
             "<b>Command yang tersedia</b>\n"
             "• <code>/menu</code> — tampilkan menu ini.\n"
             "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
-            "• <code>/ask pertanyaan</code> — tanya di grup (admin).\n"
-            "• <code>/search kata kunci</code> — cari web (anggota grup; admin di private).\n"
-            "• <code>/transcribe</code> — balas voice note untuk transkripsi (admin).\n"
+            "• <code>/ask pertanyaan</code> — tanya di chat yang sudah diizinkan.\n"
+            "• <code>/search kata kunci</code> — cari web di chat yang sudah diizinkan.\n"
+            "• <code>/transcribe</code> — balas voice note untuk transkripsi.\n"
             "• <code>/persona</code>, <code>/persona gaya</code>, "
-            "<code>/persona reset</code> — kelola persona (admin).\n\n"
+            "<code>/persona reset</code> — kelola persona sendiri.\n\n"
             "• <code>/chats</code>, <code>/chatid</code>, "
             "<code>/allowchat [chat_id]</code>, <code>/denychat [chat_id]</code> "
             "— kontrol akses chat (admin; target bisa ID atau @username).\n\n"
-            "Di private, akses bot hanya untuk ID pada <code>ADMIN_USER_IDS</code>."
+            "Di private, superadmin selalu diizinkan; user lain perlu didaftarkan dengan "
+            "<code>/allowchat</code> oleh superadmin."
         )
         await message.reply(
             menu,
@@ -395,12 +395,7 @@ def create_router(
     async def persona_command(
         message: Message, command: CommandObject, bot: Bot
     ) -> None:
-        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
-            if message.chat.type == ChatType.PRIVATE:
-                await acknowledge(message, bot)
-                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
-            return
-        if not await allowed_here(message):
+        if message.from_user is None or not await allowed_here(message):
             return
         await acknowledge(message, bot)
         args = (command.args or "").strip()
@@ -436,12 +431,7 @@ def create_router(
 
     @router.message(Command("transcribe"))
     async def transcribe_command(message: Message, bot: Bot) -> None:
-        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
-            if message.chat.type == ChatType.PRIVATE:
-                await acknowledge(message, bot)
-                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
-            return
-        if not await allowed_here(message):
+        if message.from_user is None or not await allowed_here(message):
             return
         await acknowledge(message, bot)
         target = message.reply_to_message

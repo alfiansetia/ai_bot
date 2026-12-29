@@ -191,11 +191,11 @@ docker compose down
 
 ## Perilaku bot
 
-- Di private, hanya user ID di `ADMIN_USER_IDS` yang bisa memakai bot.
+- Di private, superadmin pada `ADMIN_USER_IDS` selalu diizinkan; user lain perlu di-whitelist dengan `/allowchat <user_id>` atau `/allowchat @username`.
 - `/start` menampilkan sambutan dan menu; akses private tetap dibatasi ke admin.
 - Admin dapat melihat chat grup yang sudah terdeteksi dengan `/chats` dan melihat ID chat dengan `/chatid`. Grup baru **nonaktif secara default**; akun yang tercantum di `ADMIN_USER_IDS` harus menjalankan `/allowchat` di grup untuk mengaktifkannya. `/denychat` menonaktifkan grup dan menghentikan bot menjawab maupun mengarsipkan pesannya. Untuk private, admin dapat memakai `/allowchat @username` atau `/allowchat <user_chat_id>`; cabut akses dengan `/denychat @username` atau `/denychat <user_chat_id>`. Username hanya bisa dicari jika bot pernah melihat user itu di grup dan menyimpan username-nya. User tetap harus membuka private chat bot dan mengirim `/start` terlebih dahulu karena batasan Telegram.
 - Di grup yang admin sudah aktifkan, semua anggota bisa mention bot untuk pertanyaan umum dan memakai `/search` untuk pencarian publik. Non-admin memiliki guardrail dan tidak mendapat tool rekap chat. Mengundang bot ke grup tidak otomatis mengaktifkan bot di sana.
-- Fitur `/ask`, rekap chat, persona, dan transkripsi voice dibatasi ke admin. Atur persona dengan `/persona gaya yang diinginkan`, reset dengan `/persona reset`.
+- Di private yang sudah diizinkan dan grup yang sudah diaktifkan, semua user dapat memakai `/ask`, `/persona`, dan `/transcribe`. Persona tersimpan per user. Non-superadmin tetap memakai guardrail dan tidak mendapat akses tool rekap chat; superadmin pada `ADMIN_USER_IDS` dapat memakai tool rekap.
 - Voice tidak ditranskrip otomatis. Admin harus membalas voice note dengan `/transcribe`; audio hanya disimpan sementara di memori, bukan disk.
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
 - Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
