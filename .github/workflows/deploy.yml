@@ -1,0 +1,72 @@
+# Auto-deploy ke server via SSH setiap push ke branch `main`.
+#
+# Secrets yang wajib diisi di GitHub (Settings → Secrets → Actions):
+#   SSH_HOST     - IP / domain server
+#   SSH_USER     - user SSH (mis. root / deploy)
+#   SSH_KEY      - private key (isi file ~/.ssh/id_*, BUKAN .pub)
+#   SSH_PORT     - port SSH (default 22)
+#   PROJECT_PATH - path project di server (mis. /opt/ai_bot)
+#
+# File `.env` harus sudah dibuat di server dan tidak disimpan di Git.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to server
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            PROJECT_PATH='${{ secrets.PROJECT_PATH }}'
+            echo "==> Masuk ke ${PROJECT_PATH}"
+            cd "${PROJECT_PATH}"
+
+            test -f .env || { echo "ERROR: file .env belum ada di server"; exit 1; }
+            docker network inspect app-network >/dev/null 2>&1 || {
+              echo "ERROR: Docker network app-network belum ada"
+              exit 1
+            }
+
+            echo "==> Pull kode terbaru"
+            git pull --ff-only origin main
+
+            echo "==> Rebuild & restart container"
+            docker compose up -d --build --remove-orphans
+
+            echo "==> Tunggu webhook app sehat"
+            HEALTHY=0
+            for attempt in $(seq 1 20); do
+              if docker compose exec -T ai-bot python -c \
+                "import os,urllib.request; port=os.getenv('APP_PORT','8000'); print(urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=5).read().decode())"; then
+                HEALTHY=1
+                break
+              fi
+              sleep 3
+            done
+
+            docker compose ps
+
+            if [ "${HEALTHY}" -ne 1 ]; then
+              echo "ERROR: ai-bot belum sehat; log terakhir:"
+              docker compose logs --tail=100 ai-bot
+              exit 1
+            fi
+
+            echo "==> Deploy selesai"

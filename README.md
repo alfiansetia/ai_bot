@@ -140,6 +140,18 @@ git pull --ff-only
 docker compose up -d --build --remove-orphans
 ```
 
+### Auto-deploy dari GitHub Actions
+
+Workflow `.github/workflows/deploy.yml` otomatis deploy saat ada push ke branch `main`. Di repository GitHub, tambahkan **Actions repository secrets** berikut:
+
+- `SSH_HOST`: IP atau hostname VPS.
+- `SSH_USER`: user SSH untuk deploy.
+- `SSH_KEY`: private key yang bisa login dari GitHub Actions ke VPS (jangan isi file `.pub`).
+- `SSH_PORT`: port SSH; boleh dikosongkan untuk default `22`.
+- `PROJECT_PATH`: path checkout project di VPS, misalnya `/opt/ai_bot`.
+
+Selain itu, VPS harus bisa menjalankan `git pull` dari repository. Pasang public key VPS sebagai deploy key read-only di GitHub, atau siapkan kredensial Git lain yang aman. Pastikan project sudah di-clone di `PROJECT_PATH`, `.env` sudah ada, dan network Docker `app-network` tersedia. Workflow memeriksa semuanya, lalu melakukan fast-forward pull, rebuild container, dan health check. Jika deploy gagal, lihat output job di tab **Actions**.
+
 Hentikan stack bot:
 
 ```bash
