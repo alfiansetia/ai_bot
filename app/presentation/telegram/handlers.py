@@ -204,11 +204,14 @@ def create_router(
         bot: Bot,
         include_welcome: bool = False,
         react_first: bool = True,
+        welcome_prefix: str = "",
     ) -> None:
         if react_first:
             await acknowledge(message, bot)
         welcome = (
-            "Halo! Bot AI sudah aktif. Berikut kemampuan yang tersedia:\n\n"
+            welcome_prefix
+            + f"Halo, <b>{html.escape(message.from_user.full_name if message.from_user else 'teman')}</b>! "
+            "Bot AI sudah aktif. Berikut kemampuan yang tersedia:\n\n"
             if include_welcome
             else ""
         )
@@ -349,8 +352,36 @@ def create_router(
         if message.from_user is None:
             return
         if not await allowed_here(message):
+            await acknowledge(message, bot)
+            user = message.from_user
+            username = f"@{user.username}" if user.username else "tidak tersedia"
+            profile = (
+                "<b>Profil Telegram</b>\n"
+                f"Nama: {html.escape(user.full_name)}\n"
+                f"Username: <code>{html.escape(username)}</code>\n"
+                f"User ID: <code>{user.id}</code>\n"
+                f"Chat ID: <code>{message.chat.id}</code>\n\n"
+                "Akses bot di chat ini belum diaktifkan. Hubungi superadmin bot."
+            )
+            await message.reply(profile, parse_mode="HTML")
             return
-        await send_menu(message, bot, include_welcome=True)
+        await acknowledge(message, bot)
+        user = message.from_user
+        username = f"@{user.username}" if user.username else "tidak tersedia"
+        profile = (
+            "<b>Profil Telegram</b>\n"
+            f"Nama: {html.escape(user.full_name)}\n"
+            f"Username: <code>{html.escape(username)}</code>\n"
+            f"User ID: <code>{user.id}</code>\n"
+            f"Chat ID: <code>{message.chat.id}</code>\n\n"
+        )
+        await send_menu(
+            message,
+            bot,
+            include_welcome=True,
+            welcome_prefix=profile,
+            react_first=False,
+        )
 
     @router.message(Command("menu"))
     async def menu_command(message: Message, bot: Bot) -> None:
