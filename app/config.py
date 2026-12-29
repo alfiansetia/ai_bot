@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     ai_model: str = ""
     context_message_limit: int = 10
     log_level: str = "INFO"
+    request_timeout_seconds: float = 60.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

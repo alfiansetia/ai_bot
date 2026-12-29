@@ -1,12 +1,12 @@
 # Telegram AI Bot
 
-Kerangka backend bot Telegram berbasis Python. Target MVP: bot menjawab ketika di-mention, menggunakan konteks dari MySQL, dan meneruskan permintaan ke AI provider.
+Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot menjawab ketika di-mention di grup (atau `/ask`), memakai konteks dari MySQL, dan meneruskan permintaan ke endpoint AI yang kompatibel dengan OpenAI Chat Completions.
 
 ## Prasyarat
 - Python 3.11+
 - MySQL 8+
 - Token bot dari BotFather
-- API key dari AI provider yang akan dipilih
+- API key dan model dari AI provider. Provider perlu mendukung format OpenAI Chat Completions.
 
 ## Setup awal
 
@@ -17,15 +17,39 @@ Kerangka backend bot Telegram berbasis Python. Target MVP: bot menjawab ketika d
    pip install -r requirements.txt
    ```
 
-3. Buat database/tabel dengan menjalankan `schema.sql` pada MySQL.
-4. Salin `.env.example` menjadi `.env`, lalu isi konfigurasi.
+3. Buat database/tabel dengan menjalankan `schema.sql` pada MySQL, misalnya:
+
+   ```bash
+   mysql -u root -p < schema.sql
+   ```
+
+4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `AI_API_KEY`, dan `AI_MODEL`. Sesuaikan `AI_BASE_URL` untuk provider yang digunakan.
 5. Jalankan aplikasi:
 
    ```bash
    python -m app
    ```
 
-Catatan: adapter AI dan handler percakapan masih berupa fondasi; tentukan provider/model terlebih dahulu sebelum mengaktifkan integrasi AI.
+Di grup, bot hanya menjawab saat di-mention atau saat menerima `/ask`. Di chat pribadi, bot memproses pesan teks biasa. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, pesan teks grup disimpan terpisah di `group_messages`; tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+
+**Privasi Telegram:** agar bisa mengarsipkan pesan grup yang tidak me-mention bot, nonaktifkan Privacy Mode lewat BotFather atau jadikan bot admin grup. Bot hanya menyimpan pesan teks baru yang diterima setelah konfigurasi ini; pesan lama tidak otomatis tersedia. Beri tahu anggota grup bahwa pesan diarsipkan dan tentukan kebijakan retensi sebelum penggunaan produksi. Pesan media tidak diarsipkan.
+
+Adapter default memakai `POST {AI_BASE_URL}/chat/completions`. Provider lain dapat digunakan jika kompatibel dengan format tersebut. Aturan prompt dapat diubah di `.ai/prompts/system.md`; panduan arsitektur ada di `.ai/architecture.md`.
+
+## Contoh konfigurasi
+
+```env
+TELEGRAM_BOT_TOKEN=...
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_DATABASE=telegram_ai_bot
+MYSQL_USER=root
+MYSQL_PASSWORD=...
+AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=...
+AI_MODEL=...
+CONTEXT_MESSAGE_LIMIT=10
+```
 
 ## Struktur
 
@@ -34,12 +58,18 @@ app/
   __init__.py
   __main__.py
   config.py
-  bot/
-    __init__.py
-  db/
-    __init__.py
-  providers/
-    __init__.py
+  domain/
+  application/
+    use_cases/
+  infrastructure/
+    ai/
+    persistence/
+  presentation/
+    telegram/
+  container.py
+.ai/
+  architecture.md
+  prompts/system.md
 PRD.md
 schema.sql
 ```

@@ -23,15 +23,18 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 ## 4. Ruang lingkup MVP
 - Telegram bot menggunakan Python dan `aiogram`.
 - MySQL sebagai penyimpanan users, conversations, dan messages.
-- Hanya merespons mention bot di grup; command `/ask` dapat menjadi alternatif eksplisit.
+- Hanya merespons mention bot atau command `/ask` di grup; chat pribadi menerima pesan teks biasa.
+- Mengarsipkan pesan teks grup secara terpisah untuk pencarian/rekap dengan tool calling.
 - Konteks disekat berdasarkan `telegram_chat_id` dan `thread_id`.
 - Riwayat yang dikirim ke provider dibatasi, dengan konfigurasi jumlah pesan.
 - AI provider dipanggil melalui adapter agar provider dapat diganti.
+- Prompt sistem dan aturan perilaku AI dikelola sebagai file di folder `.ai/`.
+- Struktur aplikasi mengikuti Clean Architecture dengan use case dan port terpisah dari adapter.
 - Konfigurasi dan secret hanya berasal dari environment variables.
 - Logging dasar dan penanganan error tanpa membocorkan secret.
 
 ## 5. Di luar ruang lingkup MVP
-- Membaca atau mengarsipkan seluruh percakapan grup yang tidak menyebut bot.
+- Mengarsipkan media, pesan yang dihapus, atau riwayat sebelum bot diaktifkan.
 - Dashboard/admin panel, billing, multi-provider failover, dan moderasi otomatis.
 - Penyimpanan file/media Telegram.
 - Profil sensitif seperti email atau nomor telepon.
@@ -45,6 +48,8 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-5:** Riwayat yang dikirim ke AI dibatasi agar tidak melewati batas konteks provider.
 - **FR-6:** Bot membalas pada topic asal bila pesan datang dari forum/topic.
 - **FR-7:** Kegagalan database/provider ditangani dengan pesan error singkat yang aman.
+- **FR-8:** Prompt sistem dapat diubah tanpa mengubah kode adapter/provider.
+- **FR-9:** Tool AI hanya mencari dalam grup asal, dengan periode dan jumlah hasil yang dibatasi.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -58,6 +63,7 @@ Gunakan `schema.sql` sebagai schema awal:
 - `users`: profil Telegram minimum.
 - `conversations`: satu record per chat/topic (`thread_id = 0` untuk tanpa topic).
 - `messages`: pesan user dan assistant dengan relasi ke conversation dan user.
+- `group_messages`: pesan teks baru di grup sebagai sumber pencarian/rekap.
 
 ## 9. Konfigurasi yang dibutuhkan
 - `TELEGRAM_BOT_TOKEN`
@@ -77,7 +83,8 @@ Gunakan `schema.sql` sebagai schema awal:
 - Jika provider/database gagal, bot tidak crash tanpa penanganan dan tidak menampilkan secret.
 
 ## 11. Risiko dan keputusan terbuka
-- Provider AI dan format API belum dipilih; implementasi adapter perlu menyesuaikan provider yang ditentukan.
+- Adapter saat ini menargetkan format OpenAI Chat Completions. Provider yang tidak kompatibel memerlukan adapter khusus.
 - Dengan Privacy Mode aktif, bot hanya memperoleh update yang Telegram izinkan; bot tidak dapat membangun konteks dari obrolan grup yang tidak diterimanya.
+- Pengarsipan pesan grup memerlukan Privacy Mode dimatikan atau bot menjadi admin. Anggota grup perlu diberi tahu dan kebijakan retensi perlu ditentukan.
 - Deployment awal diasumsikan satu instance bot. Untuk banyak instance, polling perlu diganti/diatur dengan webhook dan koordinasi proses.
 - Kebijakan retensi/penghapusan riwayat perlu ditentukan sebelum penggunaan produksi.

@@ -1,0 +1,8 @@
+# AI dan aturan proyek
+
+Folder ini menampung instruksi yang dipakai AI saat menjawab pengguna serta aturan pemeliharaan proyek.
+
+- `prompts/system.md`: system prompt bot. Ubah aturan perilaku bot di sini, bukan di adapter provider.
+- `architecture.md`: aturan arsitektur dan batas tanggung jawab folder.
+
+Jangan menaruh API key, token, password, atau data percakapan nyata di folder ini.

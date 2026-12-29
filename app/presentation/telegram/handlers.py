@@ -1,0 +1,98 @@
+import html
+import logging
+import re
+
+from aiogram import Bot, Router
+from aiogram.enums import ChatType
+from aiogram.filters import Command, CommandObject
+from aiogram.types import Message
+
+from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.respond_to_message import RespondToMessage
+from app.domain.models import IncomingQuestion, TelegramUserProfile
+
+logger = logging.getLogger(__name__)
+
+
+def create_router(
+    use_case: RespondToMessage, archive_message: ArchiveGroupMessage
+) -> Router:
+    router = Router()
+
+    def make_question(message: Message, prompt: str) -> IncomingQuestion | None:
+        if not prompt.strip() or message.from_user is None:
+            return None
+        user = message.from_user
+        return IncomingQuestion(
+            chat_id=message.chat.id,
+            thread_id=message.message_thread_id or 0,
+            telegram_message_id=message.message_id,
+            user=TelegramUserProfile(
+                user_id=user.id,
+                username=user.username,
+                first_name=user.first_name,
+                last_name=user.last_name,
+                language_code=user.language_code,
+            ),
+            text=prompt.strip(),
+            allow_history_search=message.chat.type != ChatType.PRIVATE,
+        )
+
+    async def archive_group_message(message: Message) -> None:
+        if (
+            message.chat.type == ChatType.PRIVATE
+            or message.from_user is None
+            or message.from_user.is_bot
+            or not message.text
+        ):
+            return
+        question = make_question(message, message.text)
+        if question is None:
+            return
+        try:
+            await archive_message.execute(question)
+        except Exception:
+            logger.exception("Gagal mengarsipkan pesan grup")
+
+    async def process(message: Message, prompt: str) -> None:
+        question = make_question(message, prompt)
+        if question is None:
+            return
+        try:
+            answer = await use_case.execute(question)
+            await message.reply(
+                html.escape(answer.text),
+                message_thread_id=message.message_thread_id,
+                parse_mode="HTML",
+            )
+        except Exception:
+            logger.exception("Gagal memproses pesan Telegram")
+            try:
+                await message.reply(
+                    "Maaf, ada kendala saat memproses pesan. Coba lagi sebentar.",
+                    message_thread_id=message.message_thread_id,
+                )
+            except Exception:
+                logger.exception("Gagal mengirim pesan error ke Telegram")
+
+    @router.message(Command("ask"))
+    async def ask_command(message: Message, command: CommandObject) -> None:
+        await archive_group_message(message)
+        await process(message, command.args or "")
+
+    @router.message()
+    async def on_message(message: Message, bot: Bot) -> None:
+        if message.from_user is None or not message.text:
+            return
+        if message.chat.type == ChatType.PRIVATE:
+            await process(message, message.text)
+            return
+        await archive_group_message(message)
+        me = await bot.get_me()
+        if not me.username:
+            return
+        pattern = re.compile(rf"@{re.escape(me.username)}\b", re.IGNORECASE)
+        if pattern.search(message.text):
+            await process(message, pattern.sub("", message.text))
+
+    return router

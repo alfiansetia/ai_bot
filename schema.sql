@@ -50,3 +50,23 @@ CREATE TABLE IF NOT EXISTS messages (
         REFERENCES users(telegram_user_id)
         ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Arsip pesan grup untuk fitur pencarian/rekap melalui tool AI.
+-- Berbeda dari messages: hanya dipakai sebagai sumber pencarian, bukan konteks biasa.
+CREATE TABLE IF NOT EXISTS group_messages (
+    id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    telegram_chat_id    BIGINT NOT NULL,
+    telegram_user_id    BIGINT NOT NULL,
+    telegram_message_id BIGINT NOT NULL,
+    content             TEXT NOT NULL,
+    sent_at             DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY uq_group_telegram_message (telegram_chat_id, telegram_message_id),
+    KEY idx_group_chat_sent_at (telegram_chat_id, sent_at, id),
+    KEY idx_group_user_sent_at (telegram_chat_id, telegram_user_id, sent_at),
+
+    CONSTRAINT fk_group_messages_user
+        FOREIGN KEY (telegram_user_id)
+        REFERENCES users(telegram_user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

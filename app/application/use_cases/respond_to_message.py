@@ -1,0 +1,113 @@
+import json
+
+from app.application.ports import AIResponder, ConversationRepository
+from app.domain.models import Answer, IncomingQuestion
+
+HISTORY_SEARCH_TOOL: dict[str, object] = {
+    "type": "function",
+    "function": {
+        "name": "search_chat_history",
+        "description": (
+            "Cari pesan yang tersimpan di grup Telegram ini untuk menjawab permintaan "
+            "rekap atau pertanyaan tentang obrolan sebelumnya. Gunakan participant_names "
+            "untuk membatasi ke anggota tertentu; isi [] untuk semua anggota."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "days_back": {
+                    "type": "integer",
+                    "description": "Jumlah hari ke belakang dari sekarang (1 sampai 90).",
+                    "minimum": 1,
+                    "maximum": 90,
+                },
+                "participant_names": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Nama atau username anggota yang diminta.",
+                },
+            },
+            "required": ["days_back", "participant_names"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+class RespondToMessage:
+    def __init__(
+        self,
+        conversations: ConversationRepository,
+        ai_responder: AIResponder,
+        context_limit: int,
+    ) -> None:
+        self.conversations = conversations
+        self.ai_responder = ai_responder
+        self.context_limit = context_limit
+
+    async def execute(self, question: IncomingQuestion) -> Answer:
+        conversation_id, history = (
+            await self.conversations.get_context_and_save_user_message(
+                question, self.context_limit
+            )
+        )
+        messages: list[dict[str, object]] = [
+            {"role": item["role"], "content": item["content"]} for item in history
+        ]
+        messages.append({"role": "user", "content": question.text})
+        tools = [HISTORY_SEARCH_TOOL] if question.allow_history_search else []
+
+        response: str | None = None
+        for _ in range(4):
+            completion = await self.ai_responder.complete(messages, tools)
+            if not completion.tool_calls:
+                response = completion.text
+                break
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": completion.text,
+                    "tool_calls": completion.tool_calls,
+                }
+            )
+            for call in completion.tool_calls:
+                function = call.get("function")
+                if not isinstance(function, dict) or function.get("name") != "search_chat_history":
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": str(call.get("id", "")),
+                            "content": json.dumps({"error": "Tool tidak diizinkan."}),
+                        }
+                    )
+                    continue
+                try:
+                    arguments = json.loads(str(function.get("arguments", "{}")))
+                    days_back = min(90, max(1, int(arguments.get("days_back", 7))))
+                    names = arguments.get("participant_names", [])
+                    if isinstance(names, str):
+                        names = [names]
+                    if not isinstance(names, list):
+                        names = []
+                    results = await self.conversations.search_chat_history(
+                        chat_id=question.chat_id,
+                        current_user_id=question.user.user_id,
+                        days_back=days_back,
+                        participant_names=[str(name)[:255] for name in names[:10]],
+                        limit=100,
+                    )
+                    result: object = {"messages": results, "count": len(results)}
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    result = {"error": "Argumen pencarian tidak valid."}
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": str(call.get("id", "")),
+                        "content": json.dumps(result, ensure_ascii=False, default=str),
+                    }
+                )
+        if not response:
+            response = "Maaf, saya belum bisa menyelesaikan permintaan itu."
+        response = response[:4000]
+        await self.conversations.save_assistant_message(conversation_id, response)
+        return Answer(conversation_id=conversation_id, text=response)

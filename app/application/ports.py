@@ -1,0 +1,35 @@
+from typing import Protocol
+
+from app.domain.models import AICompletion, IncomingQuestion
+
+
+class ConversationRepository(Protocol):
+    async def get_context_and_save_user_message(
+        self, question: IncomingQuestion, limit: int
+    ) -> tuple[int, list[dict[str, str]]]: ...
+
+    async def save_assistant_message(self, conversation_id: int, content: str) -> None: ...
+
+    async def save_group_message(self, question: IncomingQuestion) -> None: ...
+
+    async def search_chat_history(
+        self,
+        *,
+        chat_id: int,
+        current_user_id: int,
+        days_back: int,
+        participant_names: list[str],
+        limit: int,
+    ) -> list[dict[str, object]]: ...
+
+
+class AIResponder(Protocol):
+    async def complete(
+        self,
+        messages: list[dict[str, object]],
+        tools: list[dict[str, object]],
+    ) -> AICompletion: ...
+
+
+class PromptRepository(Protocol):
+    def load_system_prompt(self) -> str: ...

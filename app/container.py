@@ -1,0 +1,50 @@
+from pathlib import Path
+
+import aiomysql
+
+from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.respond_to_message import RespondToMessage
+from app.config import settings
+from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
+from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
+from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
+
+
+class ApplicationContainer:
+    def __init__(self) -> None:
+        self.pool: aiomysql.Pool | None = None
+        self.ai_responder: OpenAICompatibleResponder | None = None
+        self.respond_to_message: RespondToMessage | None = None
+        self.archive_group_message: ArchiveGroupMessage | None = None
+
+    async def start(self) -> None:
+        self.pool = await aiomysql.create_pool(
+            host=settings.mysql_host,
+            port=settings.mysql_port,
+            user=settings.mysql_user,
+            password=settings.mysql_password,
+            db=settings.mysql_database,
+            charset="utf8mb4",
+            autocommit=True,
+            minsize=1,
+            maxsize=10,
+        )
+        prompt_path = Path(__file__).resolve().parents[1] / ".ai" / "prompts" / "system.md"
+        prompts = FilePromptRepository(prompt_path)
+        self.ai_responder = OpenAICompatibleResponder(prompts)
+        chat_repository = MySQLChatRepository(self.pool)
+        self.respond_to_message = RespondToMessage(
+            conversations=chat_repository,
+            ai_responder=self.ai_responder,
+            context_limit=settings.context_message_limit,
+        )
+        self.archive_group_message = ArchiveGroupMessage(
+            conversations=chat_repository
+        )
+
+    async def close(self) -> None:
+        if self.ai_responder is not None:
+            await self.ai_responder.close()
+        if self.pool is not None:
+            self.pool.close()
+            await self.pool.wait_closed()
