@@ -7,7 +7,7 @@ from app.domain.models import AICompletion
 
 class OpenAICompatibleResponder:
     def __init__(self, prompts: PromptRepository) -> None:
-        base_url = settings.ai_base_url or "https://api.openai.com/v1"
+        base_url = settings.ai_base_url
         self.client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             timeout=settings.request_timeout_seconds,

@@ -23,7 +23,7 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    mysql -u root -p < schema.sql
    ```
 
-4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, `AI_API_KEY`, dan `AI_MODEL`. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma. Sesuaikan `AI_BASE_URL` untuk provider yang digunakan.
+4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, dan `AI_API_KEY`. Default model chat adalah `gpt-4o-mini`; `AI_MODEL` dan `AI_BASE_URL` bisa diubah bila perlu. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma.
 5. Jalankan aplikasi:
 
    ```bash
@@ -31,6 +31,8 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    ```
 
 Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin bisa mengirim pesan teks biasa. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+
+Gunakan `/menu` untuk melihat kemampuan dan contoh pemakaian. Di grup, `@NamaBot /menu` juga menampilkan menu.
 
 Audio tidak disimpan ke disk: setelah admin membalas dengan `/transcribe`, bot mengambil file Telegram ke buffer memori dan langsung mengirimkannya ke endpoint transkripsi (`/audio/transcriptions`). `TRANSCRIPTION_MODEL` default-nya `whisper-1`; `TRANSCRIPTION_BASE_URL` opsional untuk endpoint audio yang berbeda. Ukuran voice dibatasi oleh `MAX_VOICE_BYTES`.
 
@@ -50,7 +52,7 @@ MYSQL_PASSWORD=...
 ADMIN_USER_IDS=123456789
 AI_BASE_URL=https://api.openai.com/v1
 AI_API_KEY=...
-AI_MODEL=...
+AI_MODEL=gpt-4o-mini
 TRANSCRIPTION_MODEL=whisper-1
 CONTEXT_MESSAGE_LIMIT=10
 ```

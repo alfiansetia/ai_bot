@@ -89,6 +89,32 @@ def create_router(
             return
         await process(message, command.args or "")
 
+    async def send_menu(message: Message) -> None:
+        menu = (
+            "<b>Yang bisa saya lakukan</b>\n\n"
+            "• <b>Chat:</b> kirim pesan teks di private.\n"
+            "• <b>Tanya di grup:</b> mention saya atau gunakan "
+            "<code>/ask pertanyaan</code>.\n"
+            "• <b>Rekap obrolan:</b> mention saya lalu minta rekap, misalnya "
+            "<code>@bot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
+            "• <b>Transkrip voice:</b> balas voice note dengan "
+            "<code>/transcribe</code>; voice tidak diproses otomatis.\n\n"
+            "Akses bot dibatasi ke admin yang tercantum di <code>ADMIN_USER_IDS</code>."
+        )
+        await message.reply(
+            menu,
+            message_thread_id=message.message_thread_id,
+            parse_mode="HTML",
+        )
+
+    @router.message(Command("menu"))
+    async def menu_command(message: Message) -> None:
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            if message.chat.type == ChatType.PRIVATE:
+                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+            return
+        await send_menu(message)
+
     @router.message(Command("transcribe"))
     async def transcribe_command(message: Message, bot: Bot) -> None:
         if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
@@ -146,6 +172,10 @@ def create_router(
             return
         pattern = re.compile(rf"@{re.escape(me.username)}\b", re.IGNORECASE)
         if pattern.search(message.text):
-            await process(message, pattern.sub("", message.text))
+            prompt = pattern.sub("", message.text).strip()
+            if re.fullmatch(r"(?:/menu(?:@\w+)?|menu)", prompt, re.IGNORECASE):
+                await send_menu(message)
+                return
+            await process(message, prompt)
 
     return router

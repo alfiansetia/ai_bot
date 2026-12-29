@@ -13,8 +13,8 @@ class Settings(BaseSettings):
 
     ai_provider: str = ""
     ai_api_key: str = ""
-    ai_base_url: str = ""
-    ai_model: str = ""
+    ai_base_url: str = "https://api.openai.com/v1"
+    ai_model: str = "gpt-4o-mini"
     transcription_base_url: str = ""
     transcription_model: str = "whisper-1"
     context_message_limit: int = 10
