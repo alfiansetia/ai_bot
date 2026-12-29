@@ -54,7 +54,7 @@ jobs:
             HEALTHY=0
             for attempt in $(seq 1 20); do
               if docker compose exec -T ai-bot python -c \
-                "import os,urllib.request; port=os.getenv('APP_PORT','8000'); print(urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=5).read().decode())"; then
+                "import os,urllib.request; port=os.getenv('APP_PORT','8000'); print(urllib.request.urlopen(f'http://127.0.0.1:{port}/readyz', timeout=5).read().decode())"; then
                 HEALTHY=1
                 break
               fi

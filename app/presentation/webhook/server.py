@@ -57,6 +57,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         )
         application.state.bot = bot
         application.state.dispatcher = dispatcher
+        application.state.container = container
         logger.info("Telegram webhook registered at %s", settings.webhook_path)
         yield
     finally:
@@ -70,6 +71,31 @@ app = FastAPI(title="Telegram AI Bot", lifespan=lifespan)
 @app.get("/healthz")
 async def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/readyz")
+async def readiness_check(request: Request) -> dict[str, object]:
+    container: ApplicationContainer = request.app.state.container
+    pool = container.pool
+    if pool is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "checks": {"mysql": "unavailable"}},
+        )
+    try:
+        async with pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute("SELECT 1")
+                row = await cursor.fetchone()
+        if not row or row[0] != 1:
+            raise RuntimeError("Unexpected MySQL health response")
+    except Exception as error:
+        logger.warning("MySQL readiness check failed: %s", type(error).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "checks": {"mysql": "unavailable"}},
+        ) from error
+    return {"status": "ready", "checks": {"mysql": "ok"}}
 
 
 @app.post(settings.webhook_path)

@@ -93,11 +93,14 @@ http://ai-bot:8000
 docker compose up -d
 ```
 
-Pastikan tunnel/reverse proxy berada di `app-network` dan TLS HTTPS berakhir di sana. Endpoint health check:
+Pastikan tunnel/reverse proxy berada di `app-network` dan TLS HTTPS berakhir di sana. Aplikasi menyediakan `/healthz` untuk mengecek proses HTTP hidup dan `/readyz` untuk mengecek MySQL dengan query `SELECT 1`. Docker healthcheck dan workflow deploy memakai `/readyz`, sehingga deploy dianggap sehat hanya jika koneksi MySQL berhasil.
 
 ```bash
 curl -i https://bot.domain-anda.com/healthz
+curl -i https://bot.domain-anda.com/readyz
 ```
+
+Respons readiness normal: `{"status":"ready","checks":{"mysql":"ok"}}`. Jika MySQL tidak terhubung, `/readyz` mengembalikan HTTP `503` tanpa menampilkan detail/credential database.
 
 Telegram mengirim update ke `https://bot.domain-anda.com/telegram/webhook` dan secret header divalidasi oleh aplikasi. Jika reverse proxy tidak berada di localhost, sesuaikan `TRUSTED_PROXY_IPS` hanya dengan alamat proxy yang dipercaya.
 
