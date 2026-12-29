@@ -31,3 +31,11 @@ class MySQLWebhookUpdateTracker:
                     claimed = False
         self._claims_since_cleanup = (self._claims_since_cleanup + 1) % 500
         return claimed
+
+    async def release(self, update_id: int) -> None:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    "DELETE FROM processed_webhook_updates WHERE update_id = %s",
+                    (update_id,),
+                )

@@ -482,14 +482,14 @@ def create_router(
             user = message.from_user
             username = f"@{user.username}" if user.username else "tidak tersedia"
             profile = (
-                "<b>Profil Telegram</b>\n"
-                f"Nama: {html.escape(user.full_name)}\n"
-                f"Username: <code>{html.escape(username)}</code>\n"
-                f"User ID: <code>{user.id}</code>\n"
-                f"Chat ID: <code>{message.chat.id}</code>\n\n"
+                "Profil Telegram\n"
+                f"Nama: {user.full_name}\n"
+                f"Username: {username}\n"
+                f"User ID: {user.id}\n"
+                f"Chat ID: {message.chat.id}\n\n"
                 "Akses bot di chat ini belum diaktifkan. Hubungi superadmin bot."
             )
-            await message.reply(profile, parse_mode="HTML")
+            await bot.send_message(message.chat.id, profile)
             return
         await acknowledge(message, bot)
         user = message.from_user

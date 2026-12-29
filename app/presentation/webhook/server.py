@@ -135,5 +135,16 @@ async def telegram_webhook(request: Request) -> dict[str, bool]:
     if not await tracker.claim(update.update_id):
         logger.info("Ignoring duplicate Telegram update_id=%s", update.update_id)
         return {"ok": True}
-    await request.app.state.dispatcher.feed_update(request.app.state.bot, update)
+    try:
+        await request.app.state.dispatcher.feed_update(request.app.state.bot, update)
+    except Exception:
+        try:
+            await tracker.release(update.update_id)
+        except Exception:
+            logger.exception(
+                "Failed to release Telegram update_id=%s after handler error",
+                update.update_id,
+            )
+        logger.exception("Telegram update_id=%s handler failed", update.update_id)
+        raise
     return {"ok": True}
