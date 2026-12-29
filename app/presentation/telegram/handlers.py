@@ -174,6 +174,36 @@ def create_router(
             except Exception:
                 logger.exception("Gagal mengirim pesan error ke Telegram")
 
+    async def transcribe_and_respond(
+        message: Message, voice_message: Message, bot: Bot
+    ) -> None:
+        voice = voice_message.voice
+        if voice is None:
+            await message.reply("Pesan yang dipilih bukan voice note.")
+            return
+        if voice.file_size is not None and voice.file_size > settings.max_voice_bytes:
+            await message.reply("Voice terlalu besar untuk diproses.")
+            return
+        try:
+            buffer = io.BytesIO()
+            await bot.download(voice.file_id, destination=buffer)
+            audio_data = buffer.getvalue()
+            if len(audio_data) > settings.max_voice_bytes:
+                await message.reply("Voice terlalu besar untuk diproses.")
+                return
+            transcript = await transcribe_voice.execute(audio_data)
+            await message.reply(
+                f"<b>Transkrip voice:</b>\n{html.escape(transcript[:3500])}",
+                parse_mode="HTML",
+            )
+            await archive_group_message(voice_message, transcript)
+            await process(message, transcript, bot, react_first=False)
+        except Exception:
+            logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
+            await message.reply(
+                "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
+            )
+
     @router.message(Command("ask"))
     async def ask_command(
         message: Message, command: CommandObject, bot: Bot
@@ -237,8 +267,9 @@ def create_router(
             "<code>@NamaBot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
             "• Pencarian hanya untuk grup asal; maksimal 90 hari dan 100 pesan.\n\n"
             "<b>4. Transkrip voice</b>\n"
-            "• Balas voice note dengan <code>/transcribe</code>.\n"
-            "• Voice tidak diproses otomatis; audio diproses sementara di memori.\n\n"
+            "• Private: kirim voice note langsung untuk ditranskrip dan dijawab.\n"
+            "• Grup: balas voice note dengan <code>/transcribe</code>.\n"
+            "• Teks transkrip ditampilkan; audio diproses sementara di memori.\n\n"
             "<b>5. Persona pribadi</b>\n"
             "• <code>/persona</code> — lihat persona saat ini.\n"
             "• <code>/persona gaya yang diinginkan</code> — atur gaya jawaban pribadi.\n"
@@ -255,7 +286,7 @@ def create_router(
             "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
             "• <code>/ask pertanyaan</code> — tanya di chat yang sudah diizinkan.\n"
             "• <code>/search kata kunci</code> — cari web di chat yang sudah diizinkan.\n"
-            "• <code>/transcribe</code> — balas voice note untuk transkripsi.\n"
+            "• <code>/transcribe</code> — balas voice note di grup untuk transkripsi.\n"
             "• <code>/persona</code>, <code>/persona gaya</code>, "
             "<code>/persona reset</code> — kelola persona sendiri.\n\n"
             "• <code>/chats</code>, <code>/users</code>, <code>/chatid</code>, "
@@ -609,32 +640,16 @@ def create_router(
                 "Balas voice note dengan /transcribe untuk meminta transkripsi.",
             )
             return
-        voice = target.voice
-        if voice.file_size is not None and voice.file_size > settings.max_voice_bytes:
-            await message.reply("Voice terlalu besar untuk diproses.")
-            return
-        try:
-            buffer = io.BytesIO()
-            await bot.download(voice.file_id, destination=buffer)
-            audio_data = buffer.getvalue()
-            if len(audio_data) > settings.max_voice_bytes:
-                await message.reply("Voice terlalu besar untuk diproses.")
-                return
-            transcript = await transcribe_voice.execute(audio_data)
-            await archive_group_message(target, transcript)
-            await process(message, transcript, bot, react_first=False)
-        except Exception:
-            logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
-            await message.reply(
-                "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
-            )
+        await transcribe_and_respond(message, target, bot)
 
     @router.message()
     async def on_message(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
         if message.voice is not None:
-            # Voice hanya diproses melalui command eksplisit /transcribe.
+            if message.chat.type == ChatType.PRIVATE and await allowed_here(message):
+                await acknowledge(message, bot)
+                await transcribe_and_respond(message, message, bot)
             return
         if not message.text:
             return
