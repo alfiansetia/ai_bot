@@ -238,8 +238,8 @@ def create_router(
             "<b>6. Kontrol akses chat (admin)</b>\n"
             "• <code>/chats</code> — daftar grup yang terdeteksi dan private yang diizinkan.\n"
             "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
-            "• <code>/allowchat</code> / <code>/denychat</code> — aktif/nonaktifkan grup ini; "
-            "di private sertakan ID target.\n\n"
+            "• <code>/allowchat</code> / <code>/denychat</code> — atur grup ini; "
+            "di private sertakan ID atau <code>@username</code>.\n\n"
             "<b>Command yang tersedia</b>\n"
             "• <code>/menu</code> — tampilkan menu ini.\n"
             "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
@@ -250,7 +250,7 @@ def create_router(
             "<code>/persona reset</code> — kelola persona (admin).\n\n"
             "• <code>/chats</code>, <code>/chatid</code>, "
             "<code>/allowchat [chat_id]</code>, <code>/denychat [chat_id]</code> "
-            "— kontrol akses chat (admin).\n\n"
+            "— kontrol akses chat (admin; target bisa ID atau @username).\n\n"
             "Di private, akses bot hanya untuk ID pada <code>ADMIN_USER_IDS</code>."
         )
         await message.reply(
@@ -291,12 +291,27 @@ def create_router(
             return
         raw_id = (command.args or "").strip()
         if raw_id:
-            try:
-                chat_id = int(raw_id)
-            except ValueError:
-                await message.reply("Chat ID harus berupa angka.")
-                return
-            chat_type = "group" if chat_id < 0 else "private"
+            if raw_id.startswith("@"):
+                chat_id = await chat_access.find_user_chat_id(raw_id)
+                if chat_id is None:
+                    await message.reply(
+                        f"Username <code>{html.escape(raw_id)}</code> belum dikenal bot. "
+                        "User harus pernah terlihat di grup yang bot ikuti; "
+                        "atau gunakan ID dari <code>/chatid</code>.",
+                        parse_mode="HTML",
+                    )
+                    return
+                chat_type = "private"
+            else:
+                try:
+                    chat_id = int(raw_id)
+                except ValueError:
+                    await message.reply(
+                        "Gunakan angka chat ID atau username seperti <code>@namauser</code>.",
+                        parse_mode="HTML",
+                    )
+                    return
+                chat_type = "group" if chat_id < 0 else "private"
         elif message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
             chat_id = message.chat.id
             chat_type = "group"

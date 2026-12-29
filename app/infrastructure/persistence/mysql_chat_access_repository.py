@@ -60,6 +60,22 @@ class MySQLChatAccessRepository:
                 row = await cursor.fetchone()
         return bool(row and row[0])
 
+    async def find_user_chat_id(self, username: str) -> int | None:
+        normalized = username.removeprefix("@").strip()
+        if not normalized:
+            return None
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT telegram_user_id FROM users
+                    WHERE username = %s LIMIT 1
+                    """,
+                    (normalized,),
+                )
+                row = await cursor.fetchone()
+        return int(row[0]) if row else None
+
     async def list_chats(self) -> list[dict[str, object]]:
         async with self.pool.acquire() as connection:
             async with connection.cursor(aiomysql.DictCursor) as cursor:
