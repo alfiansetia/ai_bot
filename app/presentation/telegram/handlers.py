@@ -1,12 +1,13 @@
 import html
 import io
 import logging
+import random
 import re
 
 from aiogram import Bot, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.types import Message, ReactionTypeEmoji
 
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
@@ -16,6 +17,7 @@ from app.config import settings
 from app.domain.models import IncomingQuestion, TelegramUserProfile
 
 logger = logging.getLogger(__name__)
+ACK_REACTIONS = ("👀", "🤔", "👍", "✅", "😄", "❤️", "🫡")
 
 
 def create_router(
@@ -52,6 +54,20 @@ def create_router(
             force_web_search=force_web_search,
         )
 
+    async def acknowledge(message: Message, bot: Bot) -> None:
+        try:
+            await bot.set_message_reaction(
+                chat_id=message.chat.id,
+                message_id=message.message_id,
+                reaction=[ReactionTypeEmoji(emoji=random.choice(ACK_REACTIONS))],
+            )
+        except Exception:
+            logger.debug(
+                "Tidak bisa memberi reaction untuk message_id=%s",
+                message.message_id,
+                exc_info=True,
+            )
+
     async def archive_group_message(
         message: Message, content: str | None = None
     ) -> None:
@@ -71,12 +87,18 @@ def create_router(
             logger.exception("Gagal mengarsipkan pesan grup")
 
     async def process(
-        message: Message, prompt: str, force_web_search: bool = False
+        message: Message,
+        prompt: str,
+        bot: Bot,
+        force_web_search: bool = False,
+        react_first: bool = True,
     ) -> None:
         question = make_question(message, prompt, force_web_search)
         if question is None:
             return
         try:
+            if react_first:
+                await acknowledge(message, bot)
             answer = await use_case.execute(question)
             await message.reply(
                 html.escape(answer.text),
@@ -92,22 +114,29 @@ def create_router(
                 logger.exception("Gagal mengirim pesan error ke Telegram")
 
     @router.message(Command("ask"))
-    async def ask_command(message: Message, command: CommandObject) -> None:
-        await archive_group_message(message)
+    async def ask_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
         if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
             return
-        await process(message, command.args or "")
+        await acknowledge(message, bot)
+        await archive_group_message(message)
+        await process(message, command.args or "", bot, react_first=False)
 
     @router.message(Command("search"))
-    async def search_command(message: Message, command: CommandObject) -> None:
+    async def search_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
         if message.from_user is None:
             return
         if (
             message.chat.type == ChatType.PRIVATE
             and message.from_user.id not in settings.allowed_admin_ids
         ):
+            await acknowledge(message, bot)
             await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
             return
+        await acknowledge(message, bot)
         query = (command.args or "").strip()
         if not query:
             await message.reply(
@@ -116,9 +145,16 @@ def create_router(
             )
             return
         await archive_group_message(message)
-        await process(message, query, force_web_search=True)
+        await process(message, query, bot, force_web_search=True, react_first=False)
 
-    async def send_menu(message: Message, include_welcome: bool = False) -> None:
+    async def send_menu(
+        message: Message,
+        bot: Bot,
+        include_welcome: bool = False,
+        react_first: bool = True,
+    ) -> None:
+        if react_first:
+            await acknowledge(message, bot)
         welcome = (
             "Halo! Bot AI sudah aktif. Berikut kemampuan yang tersedia:\n\n"
             if include_welcome
@@ -163,38 +199,44 @@ def create_router(
         )
 
     @router.message(Command("start"))
-    async def start_command(message: Message) -> None:
+    async def start_command(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
         if (
             message.chat.type == ChatType.PRIVATE
             and message.from_user.id not in settings.allowed_admin_ids
         ):
+            await acknowledge(message, bot)
             await message.reply(
                 "Bot ini private dan hanya dapat digunakan oleh admin. "
                 "Minta pengelola menambahkan Telegram user ID Anda ke ADMIN_USER_IDS."
             )
             return
-        await send_menu(message, include_welcome=True)
+        await send_menu(message, bot, include_welcome=True)
 
     @router.message(Command("menu"))
-    async def menu_command(message: Message) -> None:
+    async def menu_command(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
         if (
             message.chat.type == ChatType.PRIVATE
             and message.from_user.id not in settings.allowed_admin_ids
         ):
+            await acknowledge(message, bot)
             await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
             return
-        await send_menu(message)
+        await send_menu(message, bot)
 
     @router.message(Command("persona"))
-    async def persona_command(message: Message, command: CommandObject) -> None:
+    async def persona_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
         if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
             if message.chat.type == ChatType.PRIVATE:
+                await acknowledge(message, bot)
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
             return
+        await acknowledge(message, bot)
         args = (command.args or "").strip()
         if not args:
             current_persona = await manage_persona.get(message.from_user.id)
@@ -230,8 +272,10 @@ def create_router(
     async def transcribe_command(message: Message, bot: Bot) -> None:
         if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
             if message.chat.type == ChatType.PRIVATE:
+                await acknowledge(message, bot)
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
             return
+        await acknowledge(message, bot)
         target = message.reply_to_message
         if target is None or target.voice is None:
             await message.reply(
@@ -251,7 +295,7 @@ def create_router(
                 return
             transcript = await transcribe_voice.execute(audio_data)
             await archive_group_message(target, transcript)
-            await process(message, transcript)
+            await process(message, transcript, bot, react_first=False)
         except Exception:
             logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
             await message.reply(
@@ -269,20 +313,25 @@ def create_router(
             return
         if message.chat.type == ChatType.PRIVATE:
             if message.from_user.id not in settings.allowed_admin_ids:
+                await acknowledge(message, bot)
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
                 return
-            await process(message, message.text)
+            await process(message, message.text, bot)
             return
-        await archive_group_message(message)
         me = await bot.get_me()
         if not me.username:
+            await archive_group_message(message)
             return
         pattern = re.compile(rf"@{re.escape(me.username)}\b", re.IGNORECASE)
-        if pattern.search(message.text):
-            prompt = pattern.sub("", message.text).strip()
-            if re.fullmatch(r"(?:/menu(?:@\w+)?|menu)", prompt, re.IGNORECASE):
-                await send_menu(message)
-                return
-            await process(message, prompt)
+        if not pattern.search(message.text):
+            await archive_group_message(message)
+            return
+        await acknowledge(message, bot)
+        await archive_group_message(message)
+        prompt = pattern.sub("", message.text).strip()
+        if re.fullmatch(r"(?:/menu(?:@\w+)?|menu)", prompt, re.IGNORECASE):
+            await send_menu(message, bot, react_first=False)
+            return
+        await process(message, prompt, bot, react_first=False)
 
     return router
