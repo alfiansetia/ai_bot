@@ -37,10 +37,51 @@ HISTORY_REFERENCE_TERMS = (
     "itu",
 )
 
+SOCIAL_PLATFORMS = (
+    "telegram",
+    "instagram",
+    "tiktok",
+    "github",
+    "facebook",
+    "youtube",
+    "linkedin",
+    "twitter",
+)
+
 
 def requests_current_information(text: str) -> bool:
     normalized = text.casefold()
     return any(term in normalized for term in WEB_SEARCH_TERMS)
+
+
+def resolve_platform_clarification(
+    history: list[dict[str, str]], answer: str
+) -> str | None:
+    platform = answer.strip().casefold().strip(".,!?")
+    if platform not in SOCIAL_PLATFORMS or len(answer.split()) > 3:
+        return None
+    previous_assistant = next(
+        (item["content"] for item in reversed(history) if item["role"] == "assistant"),
+        "",
+    )
+    previous_user = next(
+        (item["content"] for item in reversed(history) if item["role"] == "user"),
+        "",
+    )
+    assistant_text = previous_assistant.casefold()
+    if (
+        "?" not in previous_assistant
+        or not any(
+            cue in assistant_text for cue in ("maksud", "platform", "yang mana", "di mana")
+        )
+        or platform not in assistant_text
+        or "@" not in previous_user
+    ):
+        return None
+    return (
+        f"{previous_user.strip()}. User mengklarifikasi platform: {platform}. "
+        "Cari informasi publik terbaru khusus pada platform tersebut."
+    )
 
 
 HISTORY_SEARCH_TOOL: dict[str, object] = {
@@ -111,7 +152,14 @@ class RespondToMessage:
             if question.is_admin
             else None
         )
-        web_search = question.force_web_search or requests_current_information(question.text)
+        clarification_query = resolve_platform_clarification(history, question.text)
+        web_search = (
+            question.force_web_search
+            or requests_current_information(question.text)
+            or clarification_query is not None
+        )
+        if clarification_query is not None:
+            messages[-1]["content"] = clarification_query
         if web_search:
             # Keep the hosted web search separate from the chat-history function tool.
             tools = []
