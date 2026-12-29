@@ -239,6 +239,7 @@ def create_router(
             "• <code>/persona reset</code> — hapus persona dan kembali ke default.\n\n"
             "<b>6. Kontrol akses chat (admin)</b>\n"
             "• <code>/chats</code> — daftar grup yang terdeteksi dan private yang diizinkan.\n"
+            "• <code>/users</code> — daftar user yang tercatat (superadmin, private).\n"
             "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
             "• <code>/allowchat</code> / <code>/denychat</code> — atur grup ini; "
             "di private sertakan ID atau <code>@username</code>.\n\n"
@@ -251,7 +252,7 @@ def create_router(
             "• <code>/transcribe</code> — balas voice note untuk transkripsi.\n"
             "• <code>/persona</code>, <code>/persona gaya</code>, "
             "<code>/persona reset</code> — kelola persona sendiri.\n\n"
-            "• <code>/chats</code>, <code>/chatid</code>, "
+            "• <code>/chats</code>, <code>/users</code>, <code>/chatid</code>, "
             "<code>/allowchat [chat_id]</code>, <code>/denychat [chat_id]</code> "
             "— kontrol akses chat (admin; target bisa ID atau @username).\n\n"
             "Di private, superadmin selalu diizinkan; user lain perlu didaftarkan dengan "
@@ -287,6 +288,44 @@ def create_router(
                 f"{state}{suffix}"
             )
         await message.reply("\n".join(lines), parse_mode="HTML")
+
+    @router.message(Command("users"))
+    async def users_command(message: Message, bot: Bot) -> None:
+        if (
+            message.chat.type != ChatType.PRIVATE
+            or message.from_user is None
+            or message.from_user.id not in settings.allowed_admin_ids
+        ):
+            return
+        await acknowledge(message, bot)
+        users = await chat_access.list_users(limit=50)
+        if not users:
+            await message.reply("Belum ada user yang tercatat.")
+            return
+        lines = ["<b>User yang tercatat (maksimal 50 terbaru)</b>"]
+        for user in users:
+            name = " ".join(
+                part
+                for part in (user.get("first_name"), user.get("last_name"))
+                if part
+            ) or "Tanpa nama"
+            username = (
+                f" (@{html.escape(str(user['username']))})"
+                if user.get("username")
+                else ""
+            )
+            lines.append(
+                f"• {html.escape(str(name))}{username} "
+                f"— <code>{user['telegram_user_id']}</code>"
+            )
+        page = lines[0]
+        for line in lines[1:]:
+            if len(page) + len(line) + 1 > 3500:
+                await message.reply(page, parse_mode="HTML")
+                page = lines[0] + "\n" + line
+            else:
+                page += "\n" + line
+        await message.reply(page, parse_mode="HTML")
 
     async def set_chat_access(
         message: Message, command: CommandObject, enabled: bool, bot: Bot

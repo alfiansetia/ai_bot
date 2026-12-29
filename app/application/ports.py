@@ -63,6 +63,8 @@ class ChatAccessRepository(Protocol):
 
     async def list_chats(self) -> list[dict[str, object]]: ...
 
+    async def list_users(self, limit: int = 50) -> list[dict[str, object]]: ...
+
 
 class AudioTranscriber(Protocol):
     async def transcribe(

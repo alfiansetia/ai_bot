@@ -89,3 +89,37 @@ class MySQLChatAccessRepository:
                     """
                 )
                 return list(await cursor.fetchall())
+
+    async def list_users(self, limit: int = 50) -> list[dict[str, object]]:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT
+                        u.telegram_user_id,
+                        u.username,
+                        u.first_name,
+                        u.last_name,
+                        MAX(activity.last_seen) AS last_seen
+                    FROM users AS u
+                    LEFT JOIN (
+                        SELECT telegram_user_id, created_at AS last_seen
+                        FROM messages
+                        WHERE role = 'user'
+                        UNION ALL
+                        SELECT telegram_user_id, sent_at AS last_seen
+                        FROM group_messages
+                    ) AS activity
+                        ON activity.telegram_user_id = u.telegram_user_id
+                    GROUP BY
+                        u.telegram_user_id,
+                        u.username,
+                        u.first_name,
+                        u.last_name,
+                        u.updated_at
+                    ORDER BY last_seen DESC, u.updated_at DESC
+                    LIMIT %s
+                    """,
+                    (limit,),
+                )
+                return list(await cursor.fetchall())
