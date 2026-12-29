@@ -71,8 +71,7 @@ def create_router(
             ),
             text=prompt.strip(),
             allow_history_search=(
-                message.chat.type != ChatType.PRIVATE
-                and user.id in settings.allowed_admin_ids
+                user.id in settings.allowed_admin_ids
             ),
             is_admin=user.id in settings.allowed_admin_ids,
             force_web_search=force_web_search,

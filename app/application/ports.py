@@ -19,6 +19,7 @@ class ConversationRepository(Protocol):
         current_user_id: int,
         days_back: int,
         participant_names: list[str],
+        search_query: str,
         limit: int,
     ) -> list[dict[str, object]]: ...
 

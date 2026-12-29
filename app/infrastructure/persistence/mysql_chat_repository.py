@@ -138,8 +138,71 @@ class MySQLChatRepository:
         current_user_id: int,
         days_back: int,
         participant_names: list[str],
+        search_query: str,
         limit: int,
     ) -> list[dict[str, object]]:
+        terms = list(
+            dict.fromkeys(
+                term.strip(".,!?;:()[]{}\"'").casefold()
+                for term in search_query.split()
+                if len(term.strip(".,!?;:()[]{}\"'")) >= 3
+            )
+        )[:8]
+        if chat_id > 0:
+            predicates: list[str] = []
+            params: list[object] = [
+                chat_id,
+                min(90, max(1, days_back)),
+            ]
+            if terms:
+                predicates.append(
+                    "(" + " OR ".join("m.content LIKE %s" for _ in terms) + ")"
+                )
+                params.extend(f"%{term}%" for term in terms)
+            content_filter = (
+                " AND " + " AND ".join(predicates) if predicates else ""
+            )
+            params.append(min(500, max(1, limit)))
+            async with self.pool.acquire() as connection:
+                async with connection.cursor(aiomysql.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"""
+                        SELECT m.role, m.content, m.created_at, m.telegram_user_id,
+                               u.username, u.first_name, u.last_name
+                        FROM conversations AS c
+                        JOIN messages AS m ON m.conversation_id = c.id
+                        LEFT JOIN users AS u ON u.telegram_user_id = m.telegram_user_id
+                        WHERE c.telegram_chat_id = %s
+                          AND m.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)
+                          {content_filter}
+                        ORDER BY m.id DESC
+                        LIMIT %s
+                        """,
+                        tuple(params),
+                    )
+                    rows = list(reversed(await cursor.fetchall()))
+            return [
+                {
+                    "sent_at": row["created_at"].isoformat(),
+                    "user_id": row["telegram_user_id"],
+                    "name": (
+                        "assistant"
+                        if row["role"] == "assistant"
+                        else " ".join(
+                            part for part in (row["first_name"], row["last_name"]) if part
+                        )
+                        or (
+                            f"@{row['username']}"
+                            if row["username"]
+                            else str(row["telegram_user_id"])
+                        )
+                    ),
+                    "username": row["username"],
+                    "text": row["content"][:700],
+                }
+                for row in rows
+            ]
+
         participant_ids = {current_user_id}
         names = [name.strip().lstrip("@").lower() for name in participant_names if name.strip()]
         if names:
@@ -162,6 +225,13 @@ class MySQLChatRepository:
 
         ids = sorted(participant_ids)
         placeholders = ", ".join(["%s"] * len(ids))
+        content_filter = ""
+        content_params: list[str] = []
+        if terms:
+            content_filter = " AND (" + " OR ".join(
+                "gm.content LIKE %s" for _ in terms
+            ) + ")"
+            content_params = [f"%{term}%" for term in terms]
         async with self.pool.acquire() as connection:
             async with connection.cursor(aiomysql.DictCursor) as cursor:
                 await cursor.execute(
@@ -173,10 +243,17 @@ class MySQLChatRepository:
                     WHERE gm.telegram_chat_id = %s
                       AND gm.sent_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)
                       AND gm.telegram_user_id IN ({placeholders})
+                      {content_filter}
                     ORDER BY gm.sent_at ASC, gm.id ASC
                     LIMIT %s
                     """,
-                    (chat_id, min(90, max(1, days_back)), *ids, min(500, max(1, limit))),
+                    (
+                        chat_id,
+                        min(90, max(1, days_back)),
+                        *ids,
+                        *content_params,
+                        min(500, max(1, limit)),
+                    ),
                 )
                 rows = await cursor.fetchall()
         return [

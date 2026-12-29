@@ -32,9 +32,10 @@ HISTORY_SEARCH_TOOL: dict[str, object] = {
     "function": {
         "name": "search_chat_history",
         "description": (
-            "Cari pesan yang tersimpan di grup Telegram ini untuk menjawab permintaan "
-            "rekap atau pertanyaan tentang obrolan sebelumnya. Gunakan participant_names "
-            "untuk membatasi ke anggota tertentu; isi [] untuk semua anggota."
+            "Cari pesan terdahulu yang tersimpan di chat ini untuk menjawab pertanyaan "
+            "tentang hal yang pernah disebut. Di private, pencarian hanya mencakup "
+            "riwayat pemilik chat ini. Di grup, gunakan participant_names untuk membatasi "
+            "anggota tertentu; isi [] untuk semua anggota."
         ),
         "parameters": {
             "type": "object",
@@ -49,6 +50,13 @@ HISTORY_SEARCH_TOOL: dict[str, object] = {
                     "type": "array",
                     "items": {"type": "string"},
                     "description": "Nama atau username anggota yang diminta.",
+                },
+                "search_query": {
+                    "type": "string",
+                    "description": (
+                        "Kata kunci isi pesan yang dicari, misalnya 'makan' atau "
+                        "'ayam goreng'."
+                    ),
                 },
             },
             "required": ["days_back", "participant_names"],
@@ -131,6 +139,7 @@ class RespondToMessage:
                         current_user_id=question.user.user_id,
                         days_back=days_back,
                         participant_names=[str(name)[:255] for name in names[:10]],
+                        search_query=str(arguments.get("search_query", ""))[:255],
                         limit=100,
                     )
                     result: object = {"messages": results, "count": len(results)}
