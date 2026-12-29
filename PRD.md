@@ -28,6 +28,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - Hanya Telegram user ID yang di-allowlist yang dapat menggunakan bot di private maupun grup.
 - Voice note hanya ditranskrip setelah admin membalasnya dengan `/transcribe`; audio diproses dari buffer memori tanpa disimpan ke disk, lalu transkrip diproses seperti pertanyaan teks.
 - Command `/menu` dan mention `@bot /menu` menampilkan daftar kemampuan dan cara pakainya.
+- Persona/style dapat disimpan per user tanpa mengubah system prompt global atau preferensi user lain.
 - Konteks disekat berdasarkan `telegram_chat_id` dan `thread_id`.
 - Riwayat yang dikirim ke provider dibatasi, dengan konfigurasi jumlah pesan.
 - AI provider dipanggil melalui adapter agar provider dapat diganti.
@@ -58,6 +59,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-11:** Voice note hanya ditranskrip setelah command `/transcribe` eksplisit dari admin; file audio tidak ditulis ke disk.
 - **FR-12:** Admin dapat meminta daftar aksi bot melalui `/menu` di private/grup atau mention `/menu` di grup.
 - **FR-13:** Aplikasi menyediakan endpoint webhook Telegram yang memvalidasi secret token dan endpoint health check.
+- **FR-14:** Admin dapat membaca, mengatur, dan mereset persona pribadinya melalui `/persona`.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -69,6 +71,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 ## 8. Data
 Gunakan `schema.sql` sebagai schema awal:
 - `users`: profil Telegram minimum.
+- `user_preferences`: preferensi persona/style per user.
 - `conversations`: satu record per chat/topic (`thread_id = 0` untuk tanpa topic).
 - `messages`: pesan user dan assistant dengan relasi ke conversation dan user.
 - `group_messages`: pesan teks baru di grup sebagai sumber pencarian/rekap.

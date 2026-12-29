@@ -1,6 +1,10 @@
 import json
 
-from app.application.ports import AIResponder, ConversationRepository
+from app.application.ports import (
+    AIResponder,
+    ConversationRepository,
+    UserPreferencesRepository,
+)
 from app.domain.models import Answer, IncomingQuestion
 
 HISTORY_SEARCH_TOOL: dict[str, object] = {
@@ -39,10 +43,12 @@ class RespondToMessage:
         self,
         conversations: ConversationRepository,
         ai_responder: AIResponder,
+        preferences: UserPreferencesRepository,
         context_limit: int,
     ) -> None:
         self.conversations = conversations
         self.ai_responder = ai_responder
+        self.preferences = preferences
         self.context_limit = context_limit
 
     async def execute(self, question: IncomingQuestion) -> Answer:
@@ -56,10 +62,11 @@ class RespondToMessage:
         ]
         messages.append({"role": "user", "content": question.text})
         tools = [HISTORY_SEARCH_TOOL] if question.allow_history_search else []
+        persona = await self.preferences.get_persona(question.user.user_id)
 
         response: str | None = None
         for _ in range(4):
-            completion = await self.ai_responder.complete(messages, tools)
+            completion = await self.ai_responder.complete(messages, tools, persona)
             if not completion.tool_calls:
                 response = completion.text
                 break

@@ -10,6 +10,7 @@ from aiogram.types import Message
 
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.config import settings
 from app.domain.models import IncomingQuestion, TelegramUserProfile
@@ -21,6 +22,7 @@ def create_router(
     use_case: RespondToMessage,
     archive_message: ArchiveGroupMessage,
     transcribe_voice: TranscribeVoiceMessage,
+    manage_persona: ManageUserPersona,
 ) -> Router:
     router = Router()
 
@@ -99,6 +101,8 @@ def create_router(
             "<code>@bot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
             "• <b>Transkrip voice:</b> balas voice note dengan "
             "<code>/transcribe</code>; voice tidak diproses otomatis.\n\n"
+            "• <b>Persona pribadi:</b> <code>/persona gaya yang kamu mau</code>; "
+            "<code>/persona reset</code> untuk kembali ke default.\n\n"
             "Akses bot dibatasi ke admin yang tercantum di <code>ADMIN_USER_IDS</code>."
         )
         await message.reply(
@@ -114,6 +118,45 @@ def create_router(
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
             return
         await send_menu(message)
+
+    @router.message(Command("persona"))
+    async def persona_command(message: Message, command: CommandObject) -> None:
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            if message.chat.type == ChatType.PRIVATE:
+                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+            return
+        args = (command.args or "").strip()
+        if not args:
+            current_persona = await manage_persona.get(message.from_user.id)
+            if current_persona:
+                response = (
+                    f"Persona kamu: <i>{html.escape(current_persona)}</i>\n"
+                    "Ubah dengan <code>/persona gaya baru</code> atau hapus dengan "
+                    "<code>/persona reset</code>."
+                )
+            else:
+                response = (
+                    "Belum ada persona khusus. Contoh: "
+                    "<code>/persona jelaskan dengan sabar dan pakai contoh sederhana</code>."
+                )
+            await message.reply(response, message_thread_id=message.message_thread_id)
+            return
+        if args.casefold() == "reset":
+            await manage_persona.set(message.from_user.id, None)
+            await message.reply(
+                "Persona pribadi dihapus; saya kembali ke gaya default.",
+                message_thread_id=message.message_thread_id,
+            )
+            return
+        try:
+            saved = await manage_persona.set(message.from_user.id, args)
+        except ValueError as error:
+            await message.reply(html.escape(str(error)))
+            return
+        await message.reply(
+            f"Persona pribadi disimpan: <i>{html.escape(saved or '')}</i>",
+            message_thread_id=message.message_thread_id,
+        )
 
     @router.message(Command("transcribe"))
     async def transcribe_command(message: Message, bot: Bot) -> None:

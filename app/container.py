@@ -3,6 +3,7 @@ from pathlib import Path
 import aiomysql
 
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
@@ -10,6 +11,9 @@ from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
 from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
 from app.infrastructure.ai.openai_audio_transcriber import OpenAIAudioTranscriber
 from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
+from app.infrastructure.persistence.mysql_user_preferences_repository import (
+    MySQLUserPreferencesRepository,
+)
 
 
 class ApplicationContainer:
@@ -20,6 +24,7 @@ class ApplicationContainer:
         self.respond_to_message: RespondToMessage | None = None
         self.archive_group_message: ArchiveGroupMessage | None = None
         self.transcribe_voice_message: TranscribeVoiceMessage | None = None
+        self.manage_user_persona: ManageUserPersona | None = None
 
     async def start(self) -> None:
         self.pool = await aiomysql.create_pool(
@@ -38,15 +43,18 @@ class ApplicationContainer:
         self.ai_responder = OpenAICompatibleResponder(prompts)
         self.audio_transcriber = OpenAIAudioTranscriber()
         chat_repository = MySQLChatRepository(self.pool)
+        user_preferences = MySQLUserPreferencesRepository(self.pool)
         self.respond_to_message = RespondToMessage(
             conversations=chat_repository,
             ai_responder=self.ai_responder,
+            preferences=user_preferences,
             context_limit=settings.context_message_limit,
         )
         self.archive_group_message = ArchiveGroupMessage(
             conversations=chat_repository
         )
         self.transcribe_voice_message = TranscribeVoiceMessage(self.audio_transcriber)
+        self.manage_user_persona = ManageUserPersona(user_preferences)
 
     async def close(self) -> None:
         if self.ai_responder is not None:

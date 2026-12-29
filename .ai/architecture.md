@@ -18,6 +18,7 @@
 - Transkripsi audio harus memakai port/use case terpisah dari responder chat AI.
 - Adapter Telegram hanya mengunduh voice ke buffer memori; jangan menyimpan file audio ke disk.
 - Jangan mengunduh atau mengirim voice ke layanan transkripsi sebelum admin memanggil `/transcribe` sebagai balasan pada voice note.
+- Preferensi persona disimpan per Telegram user melalui port/repository; jangan mengubah prompt global saat seorang user mengubah personanya.
 - Transport baru harus memanggil use case yang sama, tanpa menggandakan aturan bisnis.
 - Telegram update masuk melalui HTTP webhook; jangan menambahkan polling sebagai fallback tanpa keputusan produk eksplisit.
 - Tool call dari model harus divalidasi dan dieksekusi oleh application layer melalui port; jangan izinkan model menjalankan SQL atau memanggil method arbitrary.

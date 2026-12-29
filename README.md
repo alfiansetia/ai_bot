@@ -30,7 +30,7 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture dan **w
    python -m app
    ```
 
-Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin bisa mengirim pesan teks biasa. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin bisa mengirim pesan teks biasa. Persona per user dapat diatur dengan `/persona gaya yang diinginkan` dan dihapus memakai `/persona reset`; persona itu tidak mengubah gaya user lain. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
 
 ## Webhook deployment
 
@@ -72,6 +72,8 @@ AI_MODEL=gpt-4o-mini
 TRANSCRIPTION_MODEL=whisper-1
 CONTEXT_MESSAGE_LIMIT=10
 ```
+
+Schema `user_preferences` menyimpan persona per user. Jalankan ulang `schema.sql` pada database yang sudah ada agar tabel ini dibuat.
 
 ## Struktur
 

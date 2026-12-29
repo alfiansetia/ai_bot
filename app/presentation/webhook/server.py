@@ -39,11 +39,13 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.respond_to_message is not None
         assert container.archive_group_message is not None
         assert container.transcribe_voice_message is not None
+        assert container.manage_user_persona is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
                 container.archive_group_message,
                 container.transcribe_voice_message,
+                container.manage_user_persona,
             )
         )
         webhook_url = f"{settings.webhook_base_url.rstrip('/')}{settings.webhook_path}"

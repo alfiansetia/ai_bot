@@ -28,11 +28,18 @@ class AIResponder(Protocol):
         self,
         messages: list[dict[str, object]],
         tools: list[dict[str, object]],
+        persona: str | None = None,
     ) -> AICompletion: ...
 
 
 class PromptRepository(Protocol):
     def load_system_prompt(self) -> str: ...
+
+
+class UserPreferencesRepository(Protocol):
+    async def get_persona(self, user_id: int) -> str | None: ...
+
+    async def set_persona(self, user_id: int, persona: str | None) -> None: ...
 
 
 class AudioTranscriber(Protocol):
