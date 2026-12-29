@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     telegram_bot_token: str = ""
+    admin_user_ids: str = ""
 
     mysql_host: str = "127.0.0.1"
     mysql_port: int = 3306
@@ -23,6 +24,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def allowed_admin_ids(self) -> set[int]:
+        ids: set[int] = set()
+        for value in self.admin_user_ids.split(","):
+            value = value.strip()
+            if value:
+                try:
+                    ids.add(int(value))
+                except ValueError as error:
+                    raise ValueError(
+                        "ADMIN_USER_IDS harus berisi Telegram user ID numerik, dipisahkan koma"
+                    ) from error
+        return ids
 
 
 settings = Settings()

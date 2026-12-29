@@ -9,6 +9,7 @@ from aiogram.types import Message
 
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.respond_to_message import RespondToMessage
+from app.config import settings
 from app.domain.models import IncomingQuestion, TelegramUserProfile
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,8 @@ def create_router(
     @router.message(Command("ask"))
     async def ask_command(message: Message, command: CommandObject) -> None:
         await archive_group_message(message)
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            return
         await process(message, command.args or "")
 
     @router.message()
@@ -85,9 +88,14 @@ def create_router(
         if message.from_user is None or not message.text:
             return
         if message.chat.type == ChatType.PRIVATE:
+            if message.from_user.id not in settings.allowed_admin_ids:
+                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+                return
             await process(message, message.text)
             return
         await archive_group_message(message)
+        if message.from_user.id not in settings.allowed_admin_ids:
+            return
         me = await bot.get_me()
         if not me.username:
             return

@@ -23,14 +23,14 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    mysql -u root -p < schema.sql
    ```
 
-4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `AI_API_KEY`, dan `AI_MODEL`. Sesuaikan `AI_BASE_URL` untuk provider yang digunakan.
+4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, `AI_API_KEY`, dan `AI_MODEL`. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma. Sesuaikan `AI_BASE_URL` untuk provider yang digunakan.
 5. Jalankan aplikasi:
 
    ```bash
    python -m app
    ```
 
-Di grup, bot hanya menjawab saat di-mention atau saat menerima `/ask`. Di chat pribadi, bot memproses pesan teks biasa. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, pesan teks grup disimpan terpisah di `group_messages`; tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin cukup mengirim pesan teks biasa. Pesan grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
 
 **Privasi Telegram:** agar bisa mengarsipkan pesan grup yang tidak me-mention bot, nonaktifkan Privacy Mode lewat BotFather atau jadikan bot admin grup. Bot hanya menyimpan pesan teks baru yang diterima setelah konfigurasi ini; pesan lama tidak otomatis tersedia. Beri tahu anggota grup bahwa pesan diarsipkan dan tentukan kebijakan retensi sebelum penggunaan produksi. Pesan media tidak diarsipkan.
 
@@ -45,6 +45,7 @@ MYSQL_PORT=3306
 MYSQL_DATABASE=telegram_ai_bot
 MYSQL_USER=root
 MYSQL_PASSWORD=...
+ADMIN_USER_IDS=123456789
 AI_BASE_URL=https://api.openai.com/v1
 AI_API_KEY=...
 AI_MODEL=...
