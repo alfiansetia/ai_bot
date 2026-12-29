@@ -417,7 +417,22 @@ def create_router(
                     else:
                         notice = "Akses private diberikan dan user sudah diberi tahu."
                 else:
-                    notice = "Akses private dicabut."
+                    try:
+                        await bot.send_message(
+                            user_id,
+                            "Akses private ke AI bot sudah dicabut oleh superadmin. "
+                            "Kalau kamu merasa ini keliru, hubungi superadmin bot.",
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Akses dicabut tetapi notifikasi gagal untuk user_id=%s",
+                            user_id,
+                        )
+                        notice = (
+                            "Akses dicabut, tetapi pesan tidak terkirim ke user."
+                        )
+                    else:
+                        notice = "Akses private dicabut dan user sudah diberi tahu."
             else:
                 await query.answer("Aksi tidak dikenal.", show_alert=True)
                 return
