@@ -50,6 +50,18 @@ class WebhookUpdateTracker(Protocol):
     async def claim(self, update_id: int) -> bool: ...
 
 
+class ChatAccessRepository(Protocol):
+    async def observe_group(self, chat_id: int, title: str | None) -> bool: ...
+
+    async def set_access(
+        self, chat_id: int, chat_type: str, enabled: bool, granted_by: int
+    ) -> None: ...
+
+    async def is_allowed(self, chat_id: int, chat_type: str) -> bool: ...
+
+    async def list_chats(self) -> list[dict[str, object]]: ...
+
+
 class AudioTranscriber(Protocol):
     async def transcribe(
         self, audio_data: bytes, filename: str, content_type: str

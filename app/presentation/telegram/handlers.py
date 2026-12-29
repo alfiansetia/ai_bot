@@ -14,6 +14,7 @@ from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.config import settings
+from app.application.ports import ChatAccessRepository
 from app.domain.models import IncomingQuestion, TelegramUserProfile
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ def create_router(
     archive_message: ArchiveGroupMessage,
     transcribe_voice: TranscribeVoiceMessage,
     manage_persona: ManageUserPersona,
+    chat_access: ChatAccessRepository,
 ) -> Router:
     router = Router()
 
@@ -69,6 +71,19 @@ def create_router(
             is_admin=user.id in settings.allowed_admin_ids,
             force_web_search=force_web_search,
         )
+
+    async def allowed_here(message: Message) -> bool:
+        if message.chat.type == ChatType.PRIVATE:
+            return bool(
+                message.from_user
+                and (
+                    message.from_user.id in settings.allowed_admin_ids
+                    or await chat_access.is_allowed(message.chat.id, "private")
+                )
+            )
+        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            return await chat_access.observe_group(message.chat.id, message.chat.title)
+        return False
 
     async def acknowledge(message: Message, bot: Bot) -> None:
         emoji = random.choice(ACK_REACTIONS)
@@ -135,6 +150,8 @@ def create_router(
         if question is None:
             return
         try:
+            if not await allowed_here(message):
+                return
             if react_first:
                 await acknowledge(message, bot)
             answer = await use_case.execute(question)
@@ -157,6 +174,8 @@ def create_router(
     ) -> None:
         if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
             return
+        if not await allowed_here(message):
+            return
         await acknowledge(message, bot)
         await archive_group_message(message)
         await process(message, command.args or "", bot, react_first=False)
@@ -167,12 +186,7 @@ def create_router(
     ) -> None:
         if message.from_user is None:
             return
-        if (
-            message.chat.type == ChatType.PRIVATE
-            and message.from_user.id not in settings.allowed_admin_ids
-        ):
-            await acknowledge(message, bot)
-            await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
+        if not await allowed_here(message):
             return
         await acknowledge(message, bot)
         query = (command.args or "").strip()
@@ -221,6 +235,11 @@ def create_router(
             "• <code>/persona</code> — lihat persona saat ini.\n"
             "• <code>/persona gaya yang diinginkan</code> — atur gaya jawaban pribadi.\n"
             "• <code>/persona reset</code> — hapus persona dan kembali ke default.\n\n"
+            "<b>6. Kontrol akses chat (admin)</b>\n"
+            "• <code>/chats</code> — daftar grup yang terdeteksi dan private yang diizinkan.\n"
+            "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
+            "• <code>/allowchat</code> / <code>/denychat</code> — aktif/nonaktifkan grup ini; "
+            "di private sertakan ID target.\n\n"
             "<b>Command yang tersedia</b>\n"
             "• <code>/menu</code> — tampilkan menu ini.\n"
             "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
@@ -229,6 +248,9 @@ def create_router(
             "• <code>/transcribe</code> — balas voice note untuk transkripsi (admin).\n"
             "• <code>/persona</code>, <code>/persona gaya</code>, "
             "<code>/persona reset</code> — kelola persona (admin).\n\n"
+            "• <code>/chats</code>, <code>/chatid</code>, "
+            "<code>/allowchat [chat_id]</code>, <code>/denychat [chat_id]</code> "
+            "— kontrol akses chat (admin).\n\n"
             "Di private, akses bot hanya untuk ID pada <code>ADMIN_USER_IDS</code>."
         )
         await message.reply(
@@ -236,19 +258,81 @@ def create_router(
             parse_mode="HTML",
         )
 
+    @router.message(Command("chatid"))
+    async def chat_id_command(message: Message, bot: Bot) -> None:
+        await acknowledge(message, bot)
+        await message.reply(f"Chat ID: <code>{message.chat.id}</code>", parse_mode="HTML")
+
+    @router.message(Command("chats"))
+    async def chats_command(message: Message, bot: Bot) -> None:
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            return
+        await acknowledge(message, bot)
+        chats = await chat_access.list_chats()
+        if not chats:
+            await message.reply("Belum ada chat yang tercatat.")
+            return
+        lines = ["<b>Chat yang tercatat</b>"]
+        for chat in chats:
+            kind = "Grup" if chat["chat_type"] == "group" else "Private"
+            state = "aktif" if chat["is_enabled"] else "nonaktif"
+            title = html.escape(str(chat.get("title") or ""))
+            suffix = f" — {title}" if title else ""
+            lines.append(
+                f"• {kind} <code>{chat['telegram_chat_id']}</code>: "
+                f"{state}{suffix}"
+            )
+        await message.reply("\n".join(lines), parse_mode="HTML")
+
+    async def set_chat_access(
+        message: Message, command: CommandObject, enabled: bool, bot: Bot
+    ) -> None:
+        if message.from_user is None or message.from_user.id not in settings.allowed_admin_ids:
+            return
+        raw_id = (command.args or "").strip()
+        if raw_id:
+            try:
+                chat_id = int(raw_id)
+            except ValueError:
+                await message.reply("Chat ID harus berupa angka.")
+                return
+            chat_type = "group" if chat_id < 0 else "private"
+        elif message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            chat_id = message.chat.id
+            chat_type = "group"
+        else:
+            await message.reply(
+                "Di private, sertakan ID target. Contoh: "
+                "<code>/allowchat 123456789</code>",
+                parse_mode="HTML",
+            )
+            return
+        await chat_access.set_access(
+            chat_id, chat_type, enabled, message.from_user.id
+        )
+        await acknowledge(message, bot)
+        status = "diaktifkan" if enabled else "dinonaktifkan"
+        await message.reply(
+            f"Chat <code>{chat_id}</code> {status}.", parse_mode="HTML"
+        )
+
+    @router.message(Command("allowchat"))
+    async def allow_chat_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
+        await set_chat_access(message, command, True, bot)
+
+    @router.message(Command("denychat"))
+    async def deny_chat_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
+        await set_chat_access(message, command, False, bot)
+
     @router.message(Command("start"))
     async def start_command(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
-        if (
-            message.chat.type == ChatType.PRIVATE
-            and message.from_user.id not in settings.allowed_admin_ids
-        ):
-            await acknowledge(message, bot)
-            await message.reply(
-                "Bot ini private dan hanya dapat digunakan oleh admin. "
-                "Minta pengelola menambahkan Telegram user ID Anda ke ADMIN_USER_IDS."
-            )
+        if not await allowed_here(message):
             return
         await send_menu(message, bot, include_welcome=True)
 
@@ -256,12 +340,7 @@ def create_router(
     async def menu_command(message: Message, bot: Bot) -> None:
         if message.from_user is None:
             return
-        if (
-            message.chat.type == ChatType.PRIVATE
-            and message.from_user.id not in settings.allowed_admin_ids
-        ):
-            await acknowledge(message, bot)
-            await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
+        if not await allowed_here(message):
             return
         await send_menu(message, bot)
 
@@ -273,6 +352,8 @@ def create_router(
             if message.chat.type == ChatType.PRIVATE:
                 await acknowledge(message, bot)
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+            return
+        if not await allowed_here(message):
             return
         await acknowledge(message, bot)
         args = (command.args or "").strip()
@@ -313,6 +394,8 @@ def create_router(
                 await acknowledge(message, bot)
                 await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
             return
+        if not await allowed_here(message):
+            return
         await acknowledge(message, bot)
         target = message.reply_to_message
         if target is None or target.voice is None:
@@ -350,11 +433,11 @@ def create_router(
         if not message.text:
             return
         if message.chat.type == ChatType.PRIVATE:
-            if message.from_user.id not in settings.allowed_admin_ids:
-                await acknowledge(message, bot)
-                await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+            if not await allowed_here(message):
                 return
             await process(message, message.text, bot)
+            return
+        if not await allowed_here(message):
             return
         me = await bot.get_me()
         if not me.username:

@@ -11,6 +11,9 @@ from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
 from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
 from app.infrastructure.ai.openai_audio_transcriber import OpenAIAudioTranscriber
 from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
+from app.infrastructure.persistence.mysql_chat_access_repository import (
+    MySQLChatAccessRepository,
+)
 from app.infrastructure.persistence.mysql_user_preferences_repository import (
     MySQLUserPreferencesRepository,
 )
@@ -29,6 +32,7 @@ class ApplicationContainer:
         self.transcribe_voice_message: TranscribeVoiceMessage | None = None
         self.manage_user_persona: ManageUserPersona | None = None
         self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
+        self.chat_access: MySQLChatAccessRepository | None = None
 
     async def start(self) -> None:
         self.pool = await aiomysql.create_pool(
@@ -52,6 +56,7 @@ class ApplicationContainer:
         chat_repository = MySQLChatRepository(self.pool)
         user_preferences = MySQLUserPreferencesRepository(self.pool)
         self.webhook_update_tracker = MySQLWebhookUpdateTracker(self.pool)
+        self.chat_access = MySQLChatAccessRepository(self.pool)
         self.respond_to_message = RespondToMessage(
             conversations=chat_repository,
             ai_responder=self.ai_responder,

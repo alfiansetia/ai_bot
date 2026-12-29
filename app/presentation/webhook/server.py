@@ -41,12 +41,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.transcribe_voice_message is not None
         assert container.manage_user_persona is not None
         assert container.webhook_update_tracker is not None
+        assert container.chat_access is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
                 container.archive_group_message,
                 container.transcribe_voice_message,
                 container.manage_user_persona,
+                container.chat_access,
             )
         )
         webhook_url = f"{settings.webhook_base_url.rstrip('/')}{settings.webhook_path}"
@@ -102,6 +104,9 @@ async def readiness_check(request: Request) -> dict[str, object]:
             async with connection.cursor() as cursor:
                 await cursor.execute(
                     "SELECT update_id FROM processed_webhook_updates LIMIT 0"
+                )
+                await cursor.execute(
+                    "SELECT telegram_chat_id FROM bot_chat_access LIMIT 0"
                 )
     except Exception as error:
         logger.warning("Required database schema is missing: %s", type(error).__name__)

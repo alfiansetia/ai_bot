@@ -1,0 +1,73 @@
+import aiomysql
+
+
+class MySQLChatAccessRepository:
+    def __init__(self, pool: aiomysql.Pool) -> None:
+        self.pool = pool
+
+    async def observe_group(self, chat_id: int, title: str | None) -> bool:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO bot_chat_access
+                        (telegram_chat_id, chat_type, title, is_enabled, granted_by)
+                    VALUES (%s, 'group', %s, TRUE, 0)
+                    AS observed
+                    ON DUPLICATE KEY UPDATE title = observed.title
+                    """,
+                    (chat_id, title),
+                )
+                await cursor.execute(
+                    """
+                    SELECT is_enabled FROM bot_chat_access
+                    WHERE telegram_chat_id = %s
+                    """,
+                    (chat_id,),
+                )
+                row = await cursor.fetchone()
+        return bool(row and row[0])
+
+    async def set_access(
+        self, chat_id: int, chat_type: str, enabled: bool, granted_by: int
+    ) -> None:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO bot_chat_access
+                        (telegram_chat_id, chat_type, is_enabled, granted_by)
+                    VALUES (%s, %s, %s, %s)
+                    AS requested
+                    ON DUPLICATE KEY UPDATE
+                        chat_type = requested.chat_type,
+                        is_enabled = requested.is_enabled,
+                        granted_by = requested.granted_by
+                    """,
+                    (chat_id, chat_type, enabled, granted_by),
+                )
+
+    async def is_allowed(self, chat_id: int, chat_type: str) -> bool:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT is_enabled FROM bot_chat_access
+                    WHERE telegram_chat_id = %s AND chat_type = %s
+                    """,
+                    (chat_id, chat_type),
+                )
+                row = await cursor.fetchone()
+        return bool(row and row[0])
+
+    async def list_chats(self) -> list[dict[str, object]]:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT telegram_chat_id, chat_type, title, is_enabled
+                    FROM bot_chat_access
+                    ORDER BY chat_type, title, telegram_chat_id
+                    """
+                )
+                return list(await cursor.fetchall())

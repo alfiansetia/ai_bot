@@ -64,7 +64,7 @@ WEB_SEARCH_MODEL=gpt-6.3-astra
 
 ### 4. Siapkan schema MySQL
 
-Jalankan `schema.sql` pada database MySQL `telegram_ai_bot` sebelum aplikasi dinyalakan. Jika database sudah dipakai versi sebelumnya, jalankan ulang schema agar tabel tambahan seperti `user_preferences` dan `processed_webhook_updates` tersedia. Semua tabel memakai `CREATE TABLE IF NOT EXISTS`.
+Jalankan `schema.sql` pada database MySQL `telegram_ai_bot` sebelum aplikasi dinyalakan. Jika database sudah dipakai versi sebelumnya, jalankan ulang schema agar tabel tambahan seperti `user_preferences`, `processed_webhook_updates`, dan `bot_chat_access` tersedia. Semua tabel memakai `CREATE TABLE IF NOT EXISTS`.
 
 Jalankan lewat MySQL client/admin tool yang dapat terhubung ke database:
 
@@ -193,6 +193,7 @@ docker compose down
 
 - Di private, hanya user ID di `ADMIN_USER_IDS` yang bisa memakai bot.
 - `/start` menampilkan sambutan dan menu; akses private tetap dibatasi ke admin.
+- Admin dapat melihat chat grup yang sudah terdeteksi dengan `/chats` dan melihat ID chat dengan `/chatid`. Jalankan `/allowchat` atau `/denychat` tanpa argumen di grup untuk mengatur grup itu. Untuk private, minta user menjalankan `/chatid`, lalu admin menjalankan `/allowchat <user_chat_id>`; cabut akses dengan `/denychat <user_chat_id>`. Grup baru otomatis tercatat saat bot menerima update dari grup tersebut; `/denychat` menghentikan bot menjawab maupun mengarsipkan pesan grup itu.
 - Di grup, semua anggota bisa mention bot untuk pertanyaan umum dan memakai `/search` untuk pencarian publik. Non-admin memiliki guardrail dan tidak mendapat tool rekap chat.
 - Fitur `/ask`, rekap chat, persona, dan transkripsi voice dibatasi ke admin. Atur persona dengan `/persona gaya yang diinginkan`, reset dengan `/persona reset`.
 - Voice tidak ditranskrip otomatis. Admin harus membalas voice note dengan `/transcribe`; audio hanya disimpan sementara di memori, bukan disk.
