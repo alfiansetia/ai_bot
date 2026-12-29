@@ -30,7 +30,9 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture. Bot me
    python -m app
    ```
 
-Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin cukup mengirim pesan teks biasa. Pesan grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+Hanya Telegram user ID pada `ADMIN_USER_IDS` yang dapat memakai bot di private maupun grup. Admin bisa mention bot atau memakai `/ask` di grup; di private, admin cukup mengirim pesan teks biasa atau voice note. Voice note admin ditranskrip dulu, lalu transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+
+Audio tidak disimpan ke disk: bot mengambil file Telegram ke buffer memori dan langsung mengirimkannya ke endpoint transkripsi (`/audio/transcriptions`). `TRANSCRIPTION_MODEL` default-nya `whisper-1`; `TRANSCRIPTION_BASE_URL` opsional untuk endpoint audio yang berbeda. Ukuran voice dibatasi oleh `MAX_VOICE_BYTES`.
 
 **Privasi Telegram:** agar bisa mengarsipkan pesan grup yang tidak me-mention bot, nonaktifkan Privacy Mode lewat BotFather atau jadikan bot admin grup. Bot hanya menyimpan pesan teks baru yang diterima setelah konfigurasi ini; pesan lama tidak otomatis tersedia. Beri tahu anggota grup bahwa pesan diarsipkan dan tentukan kebijakan retensi sebelum penggunaan produksi. Pesan media tidak diarsipkan.
 
@@ -49,6 +51,7 @@ ADMIN_USER_IDS=123456789
 AI_BASE_URL=https://api.openai.com/v1
 AI_API_KEY=...
 AI_MODEL=...
+TRANSCRIPTION_MODEL=whisper-1
 CONTEXT_MESSAGE_LIMIT=10
 ```
 
@@ -64,6 +67,7 @@ app/
     use_cases/
   infrastructure/
     ai/
+      openai_audio_transcriber.py
     persistence/
   presentation/
     telegram/

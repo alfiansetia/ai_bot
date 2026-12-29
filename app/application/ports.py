@@ -33,3 +33,9 @@ class AIResponder(Protocol):
 
 class PromptRepository(Protocol):
     def load_system_prompt(self) -> str: ...
+
+
+class AudioTranscriber(Protocol):
+    async def transcribe(
+        self, audio_data: bytes, filename: str, content_type: str
+    ) -> str: ...

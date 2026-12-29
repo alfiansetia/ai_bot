@@ -15,6 +15,8 @@
 - Secret hanya berasal dari environment variables; jangan pernah menulisnya ke file source atau log.
 - Gunakan query berparameter untuk seluruh input database.
 - Provider baru harus mengimplementasikan port `AIResponder`, tanpa mengubah use case.
+- Transkripsi audio harus memakai port/use case terpisah dari responder chat AI.
+- Adapter Telegram hanya mengunduh voice ke buffer memori; jangan menyimpan file audio ke disk.
 - Transport baru harus memanggil use case yang sama, tanpa menggandakan aturan bisnis.
 - Tool call dari model harus divalidasi dan dieksekusi oleh application layer melalui port; jangan izinkan model menjalankan SQL atau memanggil method arbitrary.
 - Tool pencarian riwayat wajib dibatasi ke `chat_id` dari update Telegram yang sedang diproses dan memiliki batas jumlah hasil/periode.

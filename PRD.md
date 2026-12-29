@@ -26,6 +26,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - Hanya merespons mention bot atau command `/ask` di grup; chat pribadi menerima pesan teks biasa.
 - Mengarsipkan pesan teks grup secara terpisah untuk pencarian/rekap dengan tool calling.
 - Hanya Telegram user ID yang di-allowlist yang dapat menggunakan bot di private maupun grup.
+- Voice note admin ditranskrip dari buffer memori, tanpa menyimpan file audio ke disk, lalu diproses seperti pertanyaan teks.
 - Konteks disekat berdasarkan `telegram_chat_id` dan `thread_id`.
 - Riwayat yang dikirim ke provider dibatasi, dengan konfigurasi jumlah pesan.
 - AI provider dipanggil melalui adapter agar provider dapat diganti.
@@ -35,7 +36,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - Logging dasar dan penanganan error tanpa membocorkan secret.
 
 ## 5. Di luar ruang lingkup MVP
-- Mengarsipkan media, pesan yang dihapus, atau riwayat sebelum bot diaktifkan.
+- Menyimpan file media, pesan yang dihapus, atau riwayat sebelum bot diaktifkan.
 - Dashboard/admin panel, billing, multi-provider failover, dan moderasi otomatis.
 - Penyimpanan file/media Telegram.
 - Profil sensitif seperti email atau nomor telepon.
@@ -52,6 +53,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-8:** Prompt sistem dapat diubah tanpa mengubah kode adapter/provider.
 - **FR-9:** Tool AI hanya mencari dalam grup asal, dengan periode dan jumlah hasil yang dibatasi.
 - **FR-10:** Update pemicu AI hanya diproses jika `telegram_user_id` tercantum di `ADMIN_USER_IDS`.
+- **FR-11:** Voice note admin ditranskrip sebelum diteruskan ke use case chat dan file audio tidak ditulis ke disk.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -66,6 +68,7 @@ Gunakan `schema.sql` sebagai schema awal:
 - `conversations`: satu record per chat/topic (`thread_id = 0` untuk tanpa topic).
 - `messages`: pesan user dan assistant dengan relasi ke conversation dan user.
 - `group_messages`: pesan teks baru di grup sebagai sumber pencarian/rekap.
+- Voice note diproses sementara di memori; hanya transkripnya yang disimpan sebagai teks.
 
 ## 9. Konfigurasi yang dibutuhkan
 - `TELEGRAM_BOT_TOKEN`
@@ -74,6 +77,7 @@ Gunakan `schema.sql` sebagai schema awal:
 - `AI_API_KEY`
 - `AI_BASE_URL` (opsional, sesuai provider)
 - `AI_MODEL`
+- `TRANSCRIPTION_MODEL` (default `whisper-1`)
 - `CONTEXT_MESSAGE_LIMIT` (default yang disarankan: 10)
 
 ## 10. Kriteria penerimaan MVP

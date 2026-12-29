@@ -1,4 +1,5 @@
 import html
+import io
 import logging
 import re
 
@@ -7,6 +8,7 @@ from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
+from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.config import settings
@@ -16,7 +18,9 @@ logger = logging.getLogger(__name__)
 
 
 def create_router(
-    use_case: RespondToMessage, archive_message: ArchiveGroupMessage
+    use_case: RespondToMessage,
+    archive_message: ArchiveGroupMessage,
+    transcribe_voice: TranscribeVoiceMessage,
 ) -> Router:
     router = Router()
 
@@ -39,15 +43,17 @@ def create_router(
             allow_history_search=message.chat.type != ChatType.PRIVATE,
         )
 
-    async def archive_group_message(message: Message) -> None:
+    async def archive_group_message(
+        message: Message, content: str | None = None
+    ) -> None:
         if (
             message.chat.type == ChatType.PRIVATE
             or message.from_user is None
             or message.from_user.is_bot
-            or not message.text
+            or not (content or message.text)
         ):
             return
-        question = make_question(message, message.text)
+        question = make_question(message, content or message.text or "")
         if question is None:
             return
         try:
@@ -85,7 +91,37 @@ def create_router(
 
     @router.message()
     async def on_message(message: Message, bot: Bot) -> None:
-        if message.from_user is None or not message.text:
+        if message.from_user is None:
+            return
+        if message.voice is not None:
+            if message.from_user.id not in settings.allowed_admin_ids:
+                if message.chat.type == ChatType.PRIVATE:
+                    await message.reply("Maaf, bot ini hanya dapat digunakan oleh admin.")
+                return
+            if (
+                message.voice.file_size is not None
+                and message.voice.file_size > settings.max_voice_bytes
+            ):
+                await message.reply("Voice terlalu besar untuk diproses.")
+                return
+            try:
+                buffer = io.BytesIO()
+                await bot.download(message.voice.file_id, destination=buffer)
+                audio_data = buffer.getvalue()
+                if len(audio_data) > settings.max_voice_bytes:
+                    await message.reply("Voice terlalu besar untuk diproses.")
+                    return
+                transcript = await transcribe_voice.execute(audio_data)
+                await archive_group_message(message, transcript)
+                await process(message, transcript)
+            except Exception:
+                logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
+                await message.reply(
+                    "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
+                    message_thread_id=message.message_thread_id,
+                )
+            return
+        if not message.text:
             return
         if message.chat.type == ChatType.PRIVATE:
             if message.from_user.id not in settings.allowed_admin_ids:

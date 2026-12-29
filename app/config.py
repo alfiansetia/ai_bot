@@ -15,9 +15,12 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_base_url: str = ""
     ai_model: str = ""
+    transcription_base_url: str = ""
+    transcription_model: str = "whisper-1"
     context_message_limit: int = 10
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0
+    max_voice_bytes: int = 20 * 1024 * 1024
 
     model_config = SettingsConfigDict(
         env_file=".env",

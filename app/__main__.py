@@ -29,8 +29,13 @@ async def main() -> None:
         await container.start()
         assert container.respond_to_message is not None
         assert container.archive_group_message is not None
+        assert container.transcribe_voice_message is not None
         dispatcher.include_router(
-            create_router(container.respond_to_message, container.archive_group_message)
+            create_router(
+                container.respond_to_message,
+                container.archive_group_message,
+                container.transcribe_voice_message,
+            )
         )
         await dispatcher.start_polling(bot)
     finally:

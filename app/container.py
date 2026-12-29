@@ -4,9 +4,11 @@ import aiomysql
 
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.respond_to_message import RespondToMessage
+from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
 from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
 from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
+from app.infrastructure.ai.openai_audio_transcriber import OpenAIAudioTranscriber
 from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
 
 
@@ -14,8 +16,10 @@ class ApplicationContainer:
     def __init__(self) -> None:
         self.pool: aiomysql.Pool | None = None
         self.ai_responder: OpenAICompatibleResponder | None = None
+        self.audio_transcriber: OpenAIAudioTranscriber | None = None
         self.respond_to_message: RespondToMessage | None = None
         self.archive_group_message: ArchiveGroupMessage | None = None
+        self.transcribe_voice_message: TranscribeVoiceMessage | None = None
 
     async def start(self) -> None:
         self.pool = await aiomysql.create_pool(
@@ -32,6 +36,7 @@ class ApplicationContainer:
         prompt_path = Path(__file__).resolve().parents[1] / ".ai" / "prompts" / "system.md"
         prompts = FilePromptRepository(prompt_path)
         self.ai_responder = OpenAICompatibleResponder(prompts)
+        self.audio_transcriber = OpenAIAudioTranscriber()
         chat_repository = MySQLChatRepository(self.pool)
         self.respond_to_message = RespondToMessage(
             conversations=chat_repository,
@@ -41,10 +46,13 @@ class ApplicationContainer:
         self.archive_group_message = ArchiveGroupMessage(
             conversations=chat_repository
         )
+        self.transcribe_voice_message = TranscribeVoiceMessage(self.audio_transcriber)
 
     async def close(self) -> None:
         if self.ai_responder is not None:
             await self.ai_responder.close()
+        if self.audio_transcriber is not None:
+            await self.audio_transcriber.close()
         if self.pool is not None:
             self.pool.close()
             await self.pool.wait_closed()
