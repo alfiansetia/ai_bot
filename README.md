@@ -203,7 +203,7 @@ docker compose down
 
 ## Pengembangan lokal
 
-Prasyarat: Python 3.11+, MySQL 8+, bot token, dan OpenAI API key.
+Prasyarat: Python 3.11+, MySQL 8.0.19+, bot token, dan OpenAI API key.
 
 ```bash
 python -m venv .venv

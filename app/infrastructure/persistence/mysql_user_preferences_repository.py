@@ -30,7 +30,9 @@ class MySQLUserPreferencesRepository:
                             """
                             INSERT INTO users (telegram_user_id)
                             VALUES (%s)
-                            ON DUPLICATE KEY UPDATE telegram_user_id = VALUES(telegram_user_id)
+                            AS incoming_user
+                            ON DUPLICATE KEY UPDATE
+                                telegram_user_id = incoming_user.telegram_user_id
                             """,
                             (user_id,),
                         )
@@ -38,7 +40,8 @@ class MySQLUserPreferencesRepository:
                             """
                             INSERT INTO user_preferences (telegram_user_id, persona)
                             VALUES (%s, %s)
-                            ON DUPLICATE KEY UPDATE persona = VALUES(persona)
+                            AS incoming_preference
+                            ON DUPLICATE KEY UPDATE persona = incoming_preference.persona
                             """,
                             (user_id, persona),
                         )

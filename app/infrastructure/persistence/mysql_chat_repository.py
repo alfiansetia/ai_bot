@@ -20,11 +20,12 @@ class MySQLChatRepository:
                         INSERT INTO users
                             (telegram_user_id, username, first_name, last_name, language_code)
                         VALUES (%s, %s, %s, %s, %s)
+                        AS incoming_user
                         ON DUPLICATE KEY UPDATE
-                            username = VALUES(username),
-                            first_name = VALUES(first_name),
-                            last_name = VALUES(last_name),
-                            language_code = VALUES(language_code)
+                            username = incoming_user.username,
+                            first_name = incoming_user.first_name,
+                            last_name = incoming_user.last_name,
+                            language_code = incoming_user.language_code
                         """,
                         (
                             user.user_id,
@@ -97,11 +98,12 @@ class MySQLChatRepository:
                         INSERT INTO users
                             (telegram_user_id, username, first_name, last_name, language_code)
                         VALUES (%s, %s, %s, %s, %s)
+                        AS incoming_user
                         ON DUPLICATE KEY UPDATE
-                            username = VALUES(username),
-                            first_name = VALUES(first_name),
-                            last_name = VALUES(last_name),
-                            language_code = VALUES(language_code)
+                            username = incoming_user.username,
+                            first_name = incoming_user.first_name,
+                            last_name = incoming_user.last_name,
+                            language_code = incoming_user.language_code
                         """,
                         (
                             user.user_id,
