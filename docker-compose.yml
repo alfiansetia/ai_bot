@@ -1,0 +1,28 @@
+services:
+  ai-bot:
+    build: .
+    container_name: ai-bot
+    restart: unless-stopped
+    # Cloudflare Tunnel/reverse proxy dapat meneruskan domain publik
+    # ke http://ai-bot:8000 pada network internal ini.
+    env_file:
+      - .env
+    networks:
+      - app-network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('APP_PORT','8000')+'/healthz', timeout=3)\"",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+# Join ke network yang sudah dipakai MySQL dan Cloudflare Tunnel/reverse proxy.
+# MYSQL_HOST di .env harus berupa nama service/container MySQL di network ini.
+networks:
+  app-network:
+    name: app-network
+    external: true
