@@ -12,9 +12,11 @@ class MySQLChatAccessRepository:
                     """
                     INSERT INTO bot_chat_access
                         (telegram_chat_id, chat_type, title, is_enabled, granted_by)
-                    VALUES (%s, 'group', %s, TRUE, 0)
+                    VALUES (%s, 'group', %s, FALSE, 0)
                     AS observed
-                    ON DUPLICATE KEY UPDATE title = observed.title
+                    ON DUPLICATE KEY UPDATE
+                        title = observed.title,
+                        is_enabled = IF(granted_by = 0, FALSE, is_enabled)
                     """,
                     (chat_id, title),
                 )

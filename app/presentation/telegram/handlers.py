@@ -240,6 +240,7 @@ def create_router(
             "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
             "• <code>/allowchat</code> / <code>/denychat</code> — atur grup ini; "
             "di private sertakan ID atau <code>@username</code>.\n\n"
+            "Grup baru nonaktif sampai admin menjalankan <code>/allowchat</code> di sana.\n\n"
             "<b>Command yang tersedia</b>\n"
             "• <code>/menu</code> — tampilkan menu ini.\n"
             "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
