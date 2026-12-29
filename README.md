@@ -1,106 +1,191 @@
 # Telegram AI Bot
 
-Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture dan **webhook saja** (long polling tidak digunakan). Bot menjawab ketika di-mention di grup (atau `/ask`), memakai konteks dari MySQL, dan meneruskan permintaan ke OpenAI.
+Backend bot Telegram berbasis Python dengan Clean Architecture dan **webhook saja**. Bot memakai MySQL, OpenAI, OpenAI web search, transkripsi voice, persona per user, dan tool untuk rekap chat.
 
-## Prasyarat
-- Python 3.11+
-- MySQL 8+
-- Token bot dari BotFather
-- API key dan model dari AI provider. Provider perlu mendukung format OpenAI Chat Completions.
+## Deploy di VPS dengan Docker Compose
 
-## Setup awal
+### Prasyarat
+- VPS Linux dengan Docker Engine dan Docker Compose plugin.
+- Repository GitHub sudah bisa diakses lewat SSH (public key VPS ditambahkan ke akun/deploy keys GitHub).
+- Service MySQL dan Cloudflare Tunnel/reverse proxy sudah tersedia, atau siapkan service tersebut pada Docker network yang sama.
+- Domain HTTPS publik untuk webhook Telegram.
 
-1. Buat dan aktifkan virtual environment.
-2. Pasang dependency:
+### 1. Clone repository lewat SSH
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+Uji akses SSH ke GitHub, lalu clone repository:
 
-3. Buat database/tabel dengan menjalankan `schema.sql` pada MySQL, misalnya:
-
-   ```bash
-   mysql -u root -p < schema.sql
-   ```
-
-4. Salin `.env.example` menjadi `.env`, lalu isi `TELEGRAM_BOT_TOKEN`, `ADMIN_USER_IDS`, `AI_API_KEY`, `WEBHOOK_BASE_URL`, dan `WEBHOOK_SECRET_TOKEN`. Default model chat adalah `gpt-4o-mini`; `AI_MODEL` dan `AI_BASE_URL` bisa diubah bila perlu. `ADMIN_USER_IDS` berisi Telegram user ID numerik yang boleh memakai bot, dipisahkan koma.
-5. Jalankan aplikasi:
-
-   ```bash
-   python -m app
-   ```
-
-Di private, hanya Telegram user ID pada `ADMIN_USER_IDS` yang bisa memakai bot. Di grup, semua anggota dapat mention bot untuk pertanyaan umum dengan guardrail non-admin; semua anggota juga bisa mencari informasi publik lewat `/search`, sedangkan `/ask`, rekap chat, voice transcription, dan pengaturan persona hanya untuk admin. Admin bisa mention bot di grup atau mengirim pesan teks biasa di private. Persona per user dapat diatur dengan `/persona gaya yang diinginkan` dan dihapus memakai `/persona reset`; persona itu tidak mengubah gaya user lain. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Tool rekap dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
-
-## Webhook deployment
-
-Aplikasi mendaftarkan webhook ke Telegram saat startup. Endpoint POST dibentuk dari `WEBHOOK_BASE_URL` + `WEBHOOK_PATH`; default path-nya `/telegram/webhook`. Contoh:
-
-```text
-https://bot.example.com/telegram/webhook
+```bash
+ssh -T git@github.com
+git clone git@github.com:OWNER/REPOSITORY.git ai_bot
+cd ai_bot
 ```
 
-Domain harus mengarah ke server/reverse proxy dengan HTTPS valid. Proxy meneruskan request ke aplikasi pada `APP_HOST:APP_PORT` (default `0.0.0.0:8000`). Endpoint `GET /healthz` tersedia untuk health check. Telegram mengirim secret di header `X-Telegram-Bot-Api-Secret-Token`, yang divalidasi aplikasi. Jalankan dengan:
+Ganti `OWNER/REPOSITORY` dengan alamat repository yang sebenarnya.
+
+### 2. Siapkan Docker network
+
+Compose menggunakan external network bernama `app-network` agar bot dapat dijangkau MySQL dan tunnel/reverse proxy. Jika network belum ada:
+
+```bash
+docker network inspect app-network >/dev/null 2>&1 || docker network create app-network
+```
+
+Pastikan container MySQL dan Cloudflare Tunnel/reverse proxy juga terhubung ke `app-network`. `MYSQL_HOST` harus memakai nama service/container atau network alias MySQL yang bisa di-resolve di network itu—**jangan gunakan `127.0.0.1`** dari dalam container bot.
+
+### 3. Buat `.env`
+
+```bash
+cp .env.example .env
+openssl rand -hex 32
+nano .env
+```
+
+Isi setidaknya:
+
+```env
+TELEGRAM_BOT_TOKEN=token-dari-botfather
+ADMIN_USER_IDS=123456789
+WEBHOOK_BASE_URL=https://bot.domain-anda.com
+WEBHOOK_PATH=/telegram/webhook
+WEBHOOK_SECRET_TOKEN=hasil-openssl-rand
+
+MYSQL_HOST=nama-service-mysql
+MYSQL_PORT=3306
+MYSQL_DATABASE=telegram_ai_bot
+MYSQL_USER=...
+MYSQL_PASSWORD=...
+
+AI_API_KEY=...
+AI_MODEL=gpt-4o-mini
+WEB_SEARCH_MODEL=gpt-6.3-astra
+```
+
+`WEBHOOK_BASE_URL` harus origin HTTPS publik **tanpa** path `/telegram/webhook`; aplikasi menambahkan `WEBHOOK_PATH` sendiri. Jangan commit `.env`. `.dockerignore` juga mencegah file itu masuk image.
+
+### 4. Siapkan schema MySQL
+
+Jalankan `schema.sql` pada database MySQL `telegram_ai_bot` sebelum aplikasi dinyalakan. Jika database sudah dipakai versi sebelumnya, jalankan ulang schema agar tabel tambahan seperti `user_preferences` tersedia. Semua tabel memakai `CREATE TABLE IF NOT EXISTS`.
+
+Jalankan lewat MySQL client/admin tool yang dapat terhubung ke database:
+
+```bash
+mysql -h HOST_MYSQL -P 3306 -u USER_MYSQL -p < schema.sql
+```
+
+### 5. Build dan jalankan container
+
+```bash
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail=100 -f ai-bot
+```
+
+Saat startup, aplikasi mendaftarkan webhook ke Telegram. Compose tidak mem-publish port ke host; tunnel/reverse proxy harus meneruskan domain publik ke:
+
+```text
+http://ai-bot:8000
+```
+
+Pastikan tunnel/reverse proxy berada di `app-network` dan TLS HTTPS berakhir di sana. Endpoint health check:
+
+```bash
+curl -i https://bot.domain-anda.com/healthz
+```
+
+Telegram mengirim update ke `https://bot.domain-anda.com/telegram/webhook` dan secret header divalidasi oleh aplikasi. Jika reverse proxy tidak berada di localhost, sesuaikan `TRUSTED_PROXY_IPS` hanya dengan alamat proxy yang dipercaya.
+
+Contoh rule ingress Cloudflare Tunnel (sesuaikan dengan konfigurasi tunnel yang sudah ada):
+
+```yaml
+ingress:
+  - hostname: bot.domain-anda.com
+    service: http://ai-bot:8000
+  - service: http_status:404
+```
+
+### Operasional container
+
+Lihat status dan log:
+
+```bash
+docker compose ps
+docker compose logs -f ai-bot
+```
+
+Jika hanya perlu restart proses tanpa perubahan konfigurasi/image:
+
+```bash
+docker compose restart ai-bot
+```
+
+Setelah mengubah `.env`, recreate container agar environment baru terbaca:
+
+```bash
+docker compose up -d
+```
+
+Update source dari GitHub dan rebuild image (restart saja tidak mengambil perubahan source):
+
+```bash
+git pull --ff-only
+docker compose up -d --build --remove-orphans
+```
+
+Hentikan stack bot:
+
+```bash
+docker compose down
+```
+
+## Perilaku bot
+
+- Di private, hanya user ID di `ADMIN_USER_IDS` yang bisa memakai bot.
+- Di grup, semua anggota bisa mention bot untuk pertanyaan umum dan memakai `/search` untuk pencarian publik. Non-admin memiliki guardrail dan tidak mendapat tool rekap chat.
+- Fitur `/ask`, rekap chat, persona, dan transkripsi voice dibatasi ke admin. Atur persona dengan `/persona gaya yang diinginkan`, reset dengan `/persona reset`.
+- Voice tidak ditranskrip otomatis. Admin harus membalas voice note dengan `/transcribe`; audio hanya disimpan sementara di memori, bukan disk.
+- `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
+- Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
+- Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Tool rekap dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
+
+## Pengembangan lokal
+
+Prasyarat: Python 3.11+, MySQL 8+, bot token, dan OpenAI API key.
+
+```bash
+python -m venv .venv
+# Linux/macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Isi `.env`, termasuk `WEBHOOK_BASE_URL` HTTPS publik dan `WEBHOOK_SECRET_TOKEN`, siapkan schema MySQL, lalu jalankan:
 
 ```bash
 python -m app
 ```
 
-Pastikan `WEBHOOK_BASE_URL` adalah origin HTTPS publik (jangan tambahkan `WEBHOOK_PATH` karena aplikasi menambahkannya sendiri). Atur `TRUSTED_PROXY_IPS` ke alamat proxy yang memang dipercaya jika memakai reverse proxy.
+Aplikasi ini webhook-only; untuk development lokal gunakan tunnel HTTPS menuju port `8000`.
 
-Gunakan `/menu` untuk melihat kemampuan dan contoh pemakaian. Di grup, `@NamaBot /menu` juga menampilkan menu.
-
-Untuk pencarian web, anggota grup dapat menggunakan `/search kata kunci`; di private, fitur tetap hanya untuk admin. Mention yang menyebut berita/info “terbaru”, “hari ini”, atau “sekarang” juga memicu web search otomatis. Jawaban pencarian menyertakan sumber jika dikembalikan oleh OpenAI. Model web default `gpt-6.3-astra`, dapat diganti melalui `WEB_SEARCH_MODEL`.
-
-Audio tidak disimpan ke disk: setelah admin membalas dengan `/transcribe`, bot mengambil file Telegram ke buffer memori dan langsung mengirimkannya ke endpoint transkripsi (`/audio/transcriptions`). `TRANSCRIPTION_MODEL` default-nya `whisper-1`; `TRANSCRIPTION_BASE_URL` opsional untuk endpoint audio yang berbeda. Ukuran voice dibatasi oleh `MAX_VOICE_BYTES`.
-
-**Privasi Telegram:** agar bisa mengarsipkan pesan grup yang tidak me-mention bot, nonaktifkan Privacy Mode lewat BotFather atau jadikan bot admin grup. Bot hanya menyimpan pesan teks baru yang diterima setelah konfigurasi ini; pesan lama tidak otomatis tersedia. Beri tahu anggota grup bahwa pesan diarsipkan dan tentukan kebijakan retensi sebelum penggunaan produksi. Pesan media tidak diarsipkan.
-
-Adapter default memakai `POST {AI_BASE_URL}/chat/completions`. Provider lain dapat digunakan jika kompatibel dengan format tersebut. Aturan prompt dapat diubah di `.ai/prompts/system.md`; panduan arsitektur ada di `.ai/architecture.md`.
-
-## Contoh konfigurasi
-
-```env
-TELEGRAM_BOT_TOKEN=...
-MYSQL_HOST=127.0.0.1
-MYSQL_PORT=3306
-MYSQL_DATABASE=telegram_ai_bot
-MYSQL_USER=root
-MYSQL_PASSWORD=...
-ADMIN_USER_IDS=123456789
-AI_BASE_URL=https://api.openai.com/v1
-AI_API_KEY=...
-AI_MODEL=gpt-4o-mini
-WEB_SEARCH_MODEL=gpt-6.3-astra
-TRANSCRIPTION_MODEL=whisper-1
-CONTEXT_MESSAGE_LIMIT=10
-```
-
-Schema `user_preferences` menyimpan persona per user. Guardrail non-admin berada di `.ai/prompts/non_admin.md`. Jalankan ulang `schema.sql` pada database yang sudah ada agar tabel preferensi dibuat.
-
-## Struktur
+## Struktur proyek
 
 ```text
 app/
-  __init__.py
-  __main__.py
-  config.py
-  domain/
-  application/
-    use_cases/
-  infrastructure/
-    ai/
-      openai_audio_transcriber.py
-    persistence/
+  application/       # use cases dan ports
+  domain/            # domain models
+  infrastructure/    # MySQL dan adapter AI
   presentation/
-    telegram/
-    webhook/
-  container.py
+    telegram/        # Telegram handlers
+    webhook/         # FastAPI webhook server
+  container.py       # dependency composition
 .ai/
   architecture.md
-  prompts/system.md
+  prompts/
 PRD.md
 schema.sql
 ```
 
-Lihat [PRD.md](PRD.md) untuk ruang lingkup, kebutuhan, dan kriteria penerimaan MVP.
+Prompt dan guardrail dikelola di `.ai/prompts/`; arsitektur dan aturan pemeliharaan ada di `.ai/architecture.md`.
