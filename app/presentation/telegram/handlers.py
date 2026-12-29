@@ -373,7 +373,7 @@ def create_router(
         await message.reply(text, reply_markup=keyboard, parse_mode="HTML")
 
     @router.callback_query()
-    async def users_callback(query: CallbackQuery) -> None:
+    async def users_callback(query: CallbackQuery, bot: Bot) -> None:
         data = query.data or ""
         if not data.startswith("users:"):
             return
@@ -397,7 +397,27 @@ def create_router(
                     action == "grant",
                     query.from_user.id,
                 )
-                notice = "Akses private diberikan." if action == "grant" else "Akses private dicabut."
+                if action == "grant":
+                    try:
+                        await bot.send_message(
+                            user_id,
+                            "Akses private ke AI bot sudah diaktifkan oleh superadmin. "
+                            "Kirim /start untuk mulai, lalu kamu bisa chat, memakai "
+                            "/search, /ask, /persona, dan /transcribe.",
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Akses diberikan tetapi notifikasi gagal untuk user_id=%s",
+                            user_id,
+                        )
+                        notice = (
+                            "Akses diberikan, tetapi pesan tidak terkirim. "
+                            "Minta user membuka bot dan mengirim /start."
+                        )
+                    else:
+                        notice = "Akses private diberikan dan user sudah diberi tahu."
+                else:
+                    notice = "Akses private dicabut."
             else:
                 await query.answer("Aksi tidak dikenal.", show_alert=True)
                 return
