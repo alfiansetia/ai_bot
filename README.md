@@ -30,7 +30,7 @@ Backend bot Telegram berbasis Python dengan pemisahan Clean Architecture dan **w
    python -m app
    ```
 
-Di private, hanya Telegram user ID pada `ADMIN_USER_IDS` yang bisa memakai bot. Di grup, semua anggota dapat mention bot untuk pertanyaan umum dengan guardrail non-admin; hanya admin yang dapat memakai `/ask`, rekap chat, voice transcription, dan pengaturan persona. Admin bisa mention bot di grup atau mengirim pesan teks biasa di private. Persona per user dapat diatur dengan `/persona gaya yang diinginkan` dan dihapus memakai `/persona reset`; persona itu tidak mengubah gaya user lain. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Untuk rekap, tool AI dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
+Di private, hanya Telegram user ID pada `ADMIN_USER_IDS` yang bisa memakai bot. Di grup, semua anggota dapat mention bot untuk pertanyaan umum dengan guardrail non-admin; semua anggota juga bisa mencari informasi publik lewat `/search`, sedangkan `/ask`, rekap chat, voice transcription, dan pengaturan persona hanya untuk admin. Admin bisa mention bot di grup atau mengirim pesan teks biasa di private. Persona per user dapat diatur dengan `/persona gaya yang diinginkan` dan dihapus memakai `/persona reset`; persona itu tidak mengubah gaya user lain. Voice tidak ditranskrip otomatis: admin harus membalas voice note dengan `/transcribe`. Setelah diminta, transkrip dikirim sebagai pertanyaan ke AI. Pesan teks grup tetap diarsipkan dari semua anggota agar bisa dipakai saat admin meminta rekap. Riwayat percakapan dengan bot dipisahkan per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Tool rekap dibatasi ke grup asal, maksimal 90 hari dan 100 hasil per pencarian.
 
 ## Webhook deployment
 
@@ -49,6 +49,8 @@ python -m app
 Pastikan `WEBHOOK_BASE_URL` adalah origin HTTPS publik (jangan tambahkan `WEBHOOK_PATH` karena aplikasi menambahkannya sendiri). Atur `TRUSTED_PROXY_IPS` ke alamat proxy yang memang dipercaya jika memakai reverse proxy.
 
 Gunakan `/menu` untuk melihat kemampuan dan contoh pemakaian. Di grup, `@NamaBot /menu` juga menampilkan menu.
+
+Untuk pencarian web, anggota grup dapat menggunakan `/search kata kunci`; di private, fitur tetap hanya untuk admin. Mention yang menyebut berita/info “terbaru”, “hari ini”, atau “sekarang” juga memicu web search otomatis. Jawaban pencarian menyertakan sumber jika dikembalikan oleh OpenAI. Model web default `gpt-6.3-astra`, dapat diganti melalui `WEB_SEARCH_MODEL`.
 
 Audio tidak disimpan ke disk: setelah admin membalas dengan `/transcribe`, bot mengambil file Telegram ke buffer memori dan langsung mengirimkannya ke endpoint transkripsi (`/audio/transcriptions`). `TRANSCRIPTION_MODEL` default-nya `whisper-1`; `TRANSCRIPTION_BASE_URL` opsional untuk endpoint audio yang berbeda. Ukuran voice dibatasi oleh `MAX_VOICE_BYTES`.
 
@@ -69,6 +71,7 @@ ADMIN_USER_IDS=123456789
 AI_BASE_URL=https://api.openai.com/v1
 AI_API_KEY=...
 AI_MODEL=gpt-4o-mini
+WEB_SEARCH_MODEL=gpt-6.3-astra
 TRANSCRIPTION_MODEL=whisper-1
 CONTEXT_MESSAGE_LIMIT=10
 ```

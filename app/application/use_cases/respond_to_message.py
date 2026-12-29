@@ -7,6 +7,26 @@ from app.application.ports import (
 )
 from app.domain.models import Answer, IncomingQuestion
 
+WEB_SEARCH_TERMS = (
+    "berita",
+    "terbaru",
+    "hari ini",
+    "saat ini",
+    "sekarang",
+    "cari di web",
+    "cari di internet",
+    "di internet",
+    "news",
+    "today",
+    "latest",
+)
+
+
+def requests_current_information(text: str) -> bool:
+    normalized = text.casefold()
+    return any(term in normalized for term in WEB_SEARCH_TERMS)
+
+
 HISTORY_SEARCH_TOOL: dict[str, object] = {
     "type": "function",
     "function": {
@@ -67,11 +87,15 @@ class RespondToMessage:
             if question.is_admin
             else None
         )
+        web_search = question.force_web_search or requests_current_information(question.text)
+        if web_search:
+            # Keep the hosted web search separate from the chat-history function tool.
+            tools = []
 
         response: str | None = None
         for _ in range(4):
             completion = await self.ai_responder.complete(
-                messages, tools, persona, question.is_admin
+                messages, tools, persona, question.is_admin, web_search
             )
             if not completion.tool_calls:
                 response = completion.text

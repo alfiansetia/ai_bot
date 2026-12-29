@@ -26,7 +26,9 @@ def create_router(
 ) -> Router:
     router = Router()
 
-    def make_question(message: Message, prompt: str) -> IncomingQuestion | None:
+    def make_question(
+        message: Message, prompt: str, force_web_search: bool = False
+    ) -> IncomingQuestion | None:
         if not prompt.strip() or message.from_user is None:
             return None
         user = message.from_user
@@ -47,6 +49,7 @@ def create_router(
                 and user.id in settings.allowed_admin_ids
             ),
             is_admin=user.id in settings.allowed_admin_ids,
+            force_web_search=force_web_search,
         )
 
     async def archive_group_message(
@@ -67,8 +70,10 @@ def create_router(
         except Exception:
             logger.exception("Gagal mengarsipkan pesan grup")
 
-    async def process(message: Message, prompt: str) -> None:
-        question = make_question(message, prompt)
+    async def process(
+        message: Message, prompt: str, force_web_search: bool = False
+    ) -> None:
+        question = make_question(message, prompt, force_web_search)
         if question is None:
             return
         try:
@@ -95,14 +100,37 @@ def create_router(
             return
         await process(message, command.args or "")
 
+    @router.message(Command("search"))
+    async def search_command(message: Message, command: CommandObject) -> None:
+        if message.from_user is None:
+            return
+        if (
+            message.chat.type == ChatType.PRIVATE
+            and message.from_user.id not in settings.allowed_admin_ids
+        ):
+            await message.reply("Maaf, bot private ini hanya dapat digunakan oleh admin.")
+            return
+        query = (command.args or "").strip()
+        if not query:
+            await message.reply(
+                "Contoh: <code>/search berita teknologi terbaru</code>",
+                message_thread_id=message.message_thread_id,
+                parse_mode="HTML",
+            )
+            return
+        await archive_group_message(message)
+        await process(message, query, force_web_search=True)
+
     async def send_menu(message: Message) -> None:
         menu = (
             "<b>Yang bisa saya lakukan</b>\n\n"
             "• <b>Chat:</b> kirim pesan teks di private.\n"
             "• <b>Tanya di grup:</b> semua anggota bisa mention saya untuk pertanyaan umum; "
             "admin juga bisa memakai <code>/ask pertanyaan</code>.\n"
-            "• <b>Rekap obrolan:</b> mention saya lalu minta rekap, misalnya "
+            "• <b>Rekap obrolan (admin):</b> mention saya lalu minta rekap, misalnya "
             "<code>@bot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
+            "• <b>Cari web:</b> semua anggota bisa tanya berita/info terbaru atau gunakan "
+            "<code>/search kata kunci</code>.\n"
             "• <b>Transkrip voice:</b> balas voice note dengan "
             "<code>/transcribe</code>; voice tidak diproses otomatis.\n\n"
             "• <b>Persona pribadi:</b> <code>/persona gaya yang kamu mau</code>; "

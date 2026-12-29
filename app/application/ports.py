@@ -30,6 +30,7 @@ class AIResponder(Protocol):
         tools: list[dict[str, object]],
         persona: str | None = None,
         is_admin: bool = False,
+        web_search: bool = False,
     ) -> AICompletion: ...
 
 

@@ -19,6 +19,7 @@ class IncomingQuestion:
     text: str
     allow_history_search: bool = False
     is_admin: bool = False
+    force_web_search: bool = False
 
 
 @dataclass(frozen=True)
