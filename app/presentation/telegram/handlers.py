@@ -55,17 +55,39 @@ def create_router(
         )
 
     async def acknowledge(message: Message, bot: Bot) -> None:
+        emoji = random.choice(ACK_REACTIONS)
         try:
             await bot.set_message_reaction(
                 chat_id=message.chat.id,
                 message_id=message.message_id,
-                reaction=[ReactionTypeEmoji(emoji=random.choice(ACK_REACTIONS))],
+                reaction=[ReactionTypeEmoji(emoji=emoji)],
             )
-        except Exception:
-            logger.debug(
-                "Tidak bisa memberi reaction untuk message_id=%s",
+            return
+        except Exception as error:
+            if emoji == "👍":
+                logger.warning(
+                    "Telegram menolak reaction 👍 untuk message_id=%s (%s)",
+                    message.message_id,
+                    type(error).__name__,
+                )
+                return
+            logger.info(
+                "Reaction %s tidak tersedia untuk message_id=%s (%s); coba 👍",
+                emoji,
                 message.message_id,
-                exc_info=True,
+                type(error).__name__,
+            )
+        try:
+            await bot.set_message_reaction(
+                chat_id=message.chat.id,
+                message_id=message.message_id,
+                reaction=[ReactionTypeEmoji(emoji="👍")],
+            )
+        except Exception as error:
+            logger.warning(
+                "Telegram menolak reaction untuk message_id=%s (%s)",
+                message.message_id,
+                type(error).__name__,
             )
 
     async def archive_group_message(
