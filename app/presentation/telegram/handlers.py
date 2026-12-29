@@ -121,8 +121,13 @@ def create_router(
         await archive_group_message(message)
         await process(message, query, force_web_search=True)
 
-    async def send_menu(message: Message) -> None:
-        menu = (
+    async def send_menu(message: Message, include_welcome: bool = False) -> None:
+        welcome = (
+            "Halo! Bot AI sudah aktif. Berikut kemampuan yang tersedia:\n\n"
+            if include_welcome
+            else ""
+        )
+        menu = welcome + (
             "<b>Menu — kemampuan bot</b>\n\n"
             "<b>1. Chat dan tanya jawab</b>\n"
             "• Private: admin bisa mengirim pesan teks langsung.\n"
@@ -174,10 +179,7 @@ def create_router(
                 "Minta pengelola menambahkan Telegram user ID Anda ke ADMIN_USER_IDS."
             )
             return
-        await message.reply(
-            "Halo! Bot AI sudah aktif. Berikut kemampuan yang tersedia:"
-        )
-        await send_menu(message)
+        await send_menu(message, include_welcome=True)
 
     @router.message(Command("menu"))
     async def menu_command(message: Message) -> None:
