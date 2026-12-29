@@ -1,0 +1,83 @@
+# Product Requirements Document — Telegram AI Bot
+
+## 1. Ringkasan
+Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot menggunakan AI provider melalui backend Python dan menyimpan profil pengguna serta riwayat percakapan di MySQL agar konteks sebelumnya dapat digunakan.
+
+## 2. Tujuan
+- Menjawab pertanyaan yang secara eksplisit ditujukan kepada bot.
+- Menjaga konteks percakapan secara terpisah per chat dan topic Telegram.
+- Menyediakan fondasi yang sederhana untuk dijalankan dan dikembangkan.
+- Menjaga kredensial dan data pengguna dengan aman.
+
+## 3. Pengguna dan skenario
+- Anggota grup Telegram yang menyebut bot untuk bertanya.
+- Pengelola bot yang mengatur token, provider AI, dan koneksi database melalui environment variables.
+
+### Skenario utama
+1. Anggota mengirim pesan yang me-mention bot di grup.
+2. Bot mengambil sejumlah pesan terakhir dari chat/topic yang sama.
+3. Bot mengirim konteks dan pertanyaan ke AI provider.
+4. Bot membalas di chat/topic asal dan menyimpan pertanyaan serta jawaban.
+5. Profil Telegram pengirim diperbarui dari informasi yang tersedia pada update Telegram.
+
+## 4. Ruang lingkup MVP
+- Telegram bot menggunakan Python dan `aiogram`.
+- MySQL sebagai penyimpanan users, conversations, dan messages.
+- Hanya merespons mention bot di grup; command `/ask` dapat menjadi alternatif eksplisit.
+- Konteks disekat berdasarkan `telegram_chat_id` dan `thread_id`.
+- Riwayat yang dikirim ke provider dibatasi, dengan konfigurasi jumlah pesan.
+- AI provider dipanggil melalui adapter agar provider dapat diganti.
+- Konfigurasi dan secret hanya berasal dari environment variables.
+- Logging dasar dan penanganan error tanpa membocorkan secret.
+
+## 5. Di luar ruang lingkup MVP
+- Membaca atau mengarsipkan seluruh percakapan grup yang tidak menyebut bot.
+- Dashboard/admin panel, billing, multi-provider failover, dan moderasi otomatis.
+- Penyimpanan file/media Telegram.
+- Profil sensitif seperti email atau nomor telepon.
+- Ringkasan otomatis riwayat panjang (dapat ditambahkan kemudian).
+
+## 6. Persyaratan fungsional
+- **FR-1:** Bot memproses mention dan command yang didukung, mengabaikan pesan grup lain.
+- **FR-2:** Bot mempertahankan konteks terpisah per chat dan topic.
+- **FR-3:** Pesan user dan jawaban assistant disimpan dalam urutan yang dapat diambil kembali.
+- **FR-4:** Data profil Telegram di-upsert berdasarkan `telegram_user_id`.
+- **FR-5:** Riwayat yang dikirim ke AI dibatasi agar tidak melewati batas konteks provider.
+- **FR-6:** Bot membalas pada topic asal bila pesan datang dari forum/topic.
+- **FR-7:** Kegagalan database/provider ditangani dengan pesan error singkat yang aman.
+
+## 7. Persyaratan nonfungsional
+- Token Telegram dan API key tidak disimpan di source control.
+- Gunakan parameterized queries/ORM; jangan menyusun query dari input mentah.
+- Gunakan koneksi TLS ke database/provider bila didukung lingkungan deployment.
+- Batasi log agar tidak memuat API key atau seluruh isi percakapan secara default.
+- Gunakan InnoDB dan indeks pada kolom pencarian riwayat.
+
+## 8. Data
+Gunakan `schema.sql` sebagai schema awal:
+- `users`: profil Telegram minimum.
+- `conversations`: satu record per chat/topic (`thread_id = 0` untuk tanpa topic).
+- `messages`: pesan user dan assistant dengan relasi ke conversation dan user.
+
+## 9. Konfigurasi yang dibutuhkan
+- `TELEGRAM_BOT_TOKEN`
+- `DATABASE_URL` atau konfigurasi host/user/password/database MySQL
+- `AI_PROVIDER`
+- `AI_API_KEY`
+- `AI_BASE_URL` (opsional, sesuai provider)
+- `AI_MODEL`
+- `CONTEXT_MESSAGE_LIMIT` (default yang disarankan: 10)
+
+## 10. Kriteria penerimaan MVP
+- Aplikasi dapat dijalankan setelah dependency dan environment variables dipasang.
+- Bot tidak menjawab pesan grup yang bukan mention/command.
+- Mention di dua chat atau topic berbeda tidak mencampur konteks.
+- Mention berikutnya pada konteks yang sama menerima riwayat terbatas yang benar.
+- Profil dan pesan tersimpan di MySQL.
+- Jika provider/database gagal, bot tidak crash tanpa penanganan dan tidak menampilkan secret.
+
+## 11. Risiko dan keputusan terbuka
+- Provider AI dan format API belum dipilih; implementasi adapter perlu menyesuaikan provider yang ditentukan.
+- Dengan Privacy Mode aktif, bot hanya memperoleh update yang Telegram izinkan; bot tidak dapat membangun konteks dari obrolan grup yang tidak diterimanya.
+- Deployment awal diasumsikan satu instance bot. Untuk banyak instance, polling perlu diganti/diatur dengan webhook dan koordinasi proses.
+- Kebijakan retensi/penghapusan riwayat perlu ditentukan sebelum penggunaan produksi.
