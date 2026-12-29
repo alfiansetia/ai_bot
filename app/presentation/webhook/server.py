@@ -40,6 +40,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.archive_group_message is not None
         assert container.transcribe_voice_message is not None
         assert container.manage_user_persona is not None
+        assert container.webhook_update_tracker is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
@@ -58,6 +59,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.bot = bot
         application.state.dispatcher = dispatcher
         application.state.container = container
+        application.state.webhook_update_tracker = container.webhook_update_tracker
         logger.info("Telegram webhook registered at %s", settings.webhook_path)
         yield
     finally:
@@ -109,5 +111,9 @@ async def telegram_webhook(request: Request) -> dict[str, bool]:
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="Invalid Telegram update")
 
+    tracker = request.app.state.webhook_update_tracker
+    if not await tracker.claim(update.update_id):
+        logger.info("Ignoring duplicate Telegram update_id=%s", update.update_id)
+        return {"ok": True}
     await request.app.state.dispatcher.feed_update(request.app.state.bot, update)
     return {"ok": True}

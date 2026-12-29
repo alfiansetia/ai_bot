@@ -31,6 +31,13 @@ CREATE TABLE IF NOT EXISTS user_preferences (
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS processed_webhook_updates (
+    update_id   BIGINT NOT NULL PRIMARY KEY,
+    received_at DATETIME NOT NULL,
+
+    KEY idx_processed_webhook_received_at (received_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS conversations (
     id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     telegram_chat_id BIGINT NOT NULL,

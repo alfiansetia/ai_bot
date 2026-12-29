@@ -64,7 +64,7 @@ WEB_SEARCH_MODEL=gpt-6.3-astra
 
 ### 4. Siapkan schema MySQL
 
-Jalankan `schema.sql` pada database MySQL `telegram_ai_bot` sebelum aplikasi dinyalakan. Jika database sudah dipakai versi sebelumnya, jalankan ulang schema agar tabel tambahan seperti `user_preferences` tersedia. Semua tabel memakai `CREATE TABLE IF NOT EXISTS`.
+Jalankan `schema.sql` pada database MySQL `telegram_ai_bot` sebelum aplikasi dinyalakan. Jika database sudah dipakai versi sebelumnya, jalankan ulang schema agar tabel tambahan seperti `user_preferences` dan `processed_webhook_updates` tersedia. Semua tabel memakai `CREATE TABLE IF NOT EXISTS`.
 
 Jalankan lewat MySQL client/admin tool yang dapat terhubung ke database:
 
@@ -199,6 +199,7 @@ docker compose down
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
 - Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
 - Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Tool rekap dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
+- Webhook menyimpan `update_id` yang sudah diproses selama 30 hari agar retry Telegram tidak membuat balasan duplikat.
 
 ## Pengembangan lokal
 

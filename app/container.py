@@ -14,6 +14,9 @@ from app.infrastructure.persistence.mysql_chat_repository import MySQLChatReposi
 from app.infrastructure.persistence.mysql_user_preferences_repository import (
     MySQLUserPreferencesRepository,
 )
+from app.infrastructure.persistence.mysql_webhook_update_tracker import (
+    MySQLWebhookUpdateTracker,
+)
 
 
 class ApplicationContainer:
@@ -25,6 +28,7 @@ class ApplicationContainer:
         self.archive_group_message: ArchiveGroupMessage | None = None
         self.transcribe_voice_message: TranscribeVoiceMessage | None = None
         self.manage_user_persona: ManageUserPersona | None = None
+        self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
 
     async def start(self) -> None:
         self.pool = await aiomysql.create_pool(
@@ -47,6 +51,7 @@ class ApplicationContainer:
         self.audio_transcriber = OpenAIAudioTranscriber()
         chat_repository = MySQLChatRepository(self.pool)
         user_preferences = MySQLUserPreferencesRepository(self.pool)
+        self.webhook_update_tracker = MySQLWebhookUpdateTracker(self.pool)
         self.respond_to_message = RespondToMessage(
             conversations=chat_repository,
             ai_responder=self.ai_responder,

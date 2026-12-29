@@ -63,6 +63,7 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-14:** Admin dapat membaca, mengatur, dan mereset persona pribadinya melalui `/persona`.
 - **FR-15:** Pesan grup dari non-admin hanya memanggil AI dengan kebijakan guardrail khusus; tool pencarian riwayat dan tool admin tidak tersedia.
 - **FR-16:** Permintaan `/search` dan pertanyaan yang jelas meminta informasi terkini menggunakan web search; respons menyertakan citation/source bila disediakan API.
+- **FR-17:** Update webhook Telegram yang sama tidak boleh diproses ulang; ID update disimpan dengan retensi terbatas.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -78,6 +79,7 @@ Gunakan `schema.sql` sebagai schema awal:
 - `conversations`: satu record per chat/topic (`thread_id = 0` untuk tanpa topic).
 - `messages`: pesan user dan assistant dengan relasi ke conversation dan user.
 - `group_messages`: pesan teks baru di grup sebagai sumber pencarian/rekap.
+- `processed_webhook_updates`: ID webhook Telegram untuk deduplikasi retry, dibersihkan setelah 30 hari.
 - Voice note diproses sementara di memori; hanya transkripnya yang disimpan sebagai teks.
 
 ## 9. Konfigurasi yang dibutuhkan

@@ -46,6 +46,10 @@ class UserPreferencesRepository(Protocol):
     async def set_persona(self, user_id: int, persona: str | None) -> None: ...
 
 
+class WebhookUpdateTracker(Protocol):
+    async def claim(self, update_id: int) -> bool: ...
+
+
 class AudioTranscriber(Protocol):
     async def transcribe(
         self, audio_data: bytes, filename: str, content_type: str
