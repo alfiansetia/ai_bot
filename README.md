@@ -106,14 +106,42 @@ Telegram mengirim update ke `https://bot.domain-anda.com/telegram/webhook` dan s
 
 Untuk memeriksa status webhook di Telegram, panggil `getWebhookInfo` menggunakan Bot API token. Jangan membagikan URL pemeriksaan karena URL itu memuat token bot. Log aplikasi juga mencatat bahwa webhook berhasil didaftarkan (tanpa mencatat token).
 
-Contoh rule ingress Cloudflare Tunnel (sesuaikan dengan konfigurasi tunnel yang sudah ada):
+### Konfigurasi Cloudflare Tunnel
+
+Bot tidak membuka port ke host. `cloudflared` harus bisa resolve dan mengakses `ai-bot:8000` lewat Docker network `app-network`.
+
+**Lewat Cloudflare Zero Trust Dashboard:**
+
+1. Buka **Networks → Tunnels**, lalu pilih tunnel yang digunakan.
+2. Tambahkan **Public Hostname** / **Published application route**.
+3. Isi hostname, misalnya `bot.domain-anda.com`.
+4. Pilih service type `HTTP` dan target `ai-bot:8000`.
+5. Pastikan container `cloudflared` ikut berada di network Docker external `app-network`.
+
+**Lewat konfigurasi ingress `cloudflared`:** tambahkan rule pada konfigurasi tunnel yang sudah ada. Pertahankan rule hostname lain yang sudah dipakai:
 
 ```yaml
 ingress:
   - hostname: bot.domain-anda.com
     service: http://ai-bot:8000
+  # Pertahankan rule tunnel lain yang sudah ada di sini.
   - service: http_status:404
 ```
+
+Jika container tunnel sudah berjalan tapi belum join network, sambungkan sekali dari server:
+
+```bash
+docker network connect app-network NAMA_CONTAINER_CLOUDFLARED
+```
+
+Isi `.env` dengan hostname publik yang sama:
+
+```env
+WEBHOOK_BASE_URL=https://bot.domain-anda.com
+WEBHOOK_PATH=/telegram/webhook
+```
+
+Jangan isi `WEBHOOK_BASE_URL` dengan URL internal `http://ai-bot:8000`; itu hanya target internal untuk tunnel. Aplikasi otomatis mendaftarkan URL publik `https://bot.domain-anda.com/telegram/webhook` ke Telegram saat startup.
 
 ### Operasional container
 
