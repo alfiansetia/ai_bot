@@ -90,9 +90,13 @@ class MySQLChatAccessRepository:
                 )
                 return list(await cursor.fetchall())
 
-    async def list_users(self, limit: int = 50) -> list[dict[str, object]]:
+    async def list_users(
+        self, limit: int = 8, offset: int = 0
+    ) -> tuple[list[dict[str, object]], int]:
         async with self.pool.acquire() as connection:
             async with connection.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute("SELECT COUNT(*) AS total FROM users")
+                total_row = await cursor.fetchone()
                 await cursor.execute(
                     """
                     SELECT
@@ -100,7 +104,8 @@ class MySQLChatAccessRepository:
                         u.username,
                         u.first_name,
                         u.last_name,
-                        MAX(activity.last_seen) AS last_seen
+                        MAX(activity.last_seen) AS last_seen,
+                        COALESCE(access.is_enabled, FALSE) AS private_allowed
                     FROM users AS u
                     LEFT JOIN (
                         SELECT telegram_user_id, created_at AS last_seen
@@ -111,15 +116,19 @@ class MySQLChatAccessRepository:
                         FROM group_messages
                     ) AS activity
                         ON activity.telegram_user_id = u.telegram_user_id
+                    LEFT JOIN bot_chat_access AS access
+                        ON access.telegram_chat_id = u.telegram_user_id
+                        AND access.chat_type = 'private'
                     GROUP BY
                         u.telegram_user_id,
                         u.username,
                         u.first_name,
                         u.last_name,
-                        u.updated_at
+                        u.updated_at,
+                        access.is_enabled
                     ORDER BY last_seen DESC, u.updated_at DESC
-                    LIMIT %s
+                    LIMIT %s OFFSET %s
                     """,
-                    (limit,),
+                    (limit, offset),
                 )
-                return list(await cursor.fetchall())
+                return list(await cursor.fetchall()), int(total_row["total"])

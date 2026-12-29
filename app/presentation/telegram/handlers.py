@@ -7,7 +7,13 @@ import re
 from aiogram import Bot, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message, ReactionTypeEmoji
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    ReactionTypeEmoji,
+)
 
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
@@ -289,6 +295,71 @@ def create_router(
             )
         await message.reply("\n".join(lines), parse_mode="HTML")
 
+    users_page_size = 8
+
+    async def render_users_page(
+        offset: int,
+    ) -> tuple[str, InlineKeyboardMarkup, int]:
+        users, total = await chat_access.list_users(
+            limit=users_page_size, offset=offset
+        )
+        lines = [f"<b>User tercatat</b> — {total} total"]
+        rows: list[list[InlineKeyboardButton]] = []
+        for user in users:
+            user_id = int(user["telegram_user_id"])
+            name = " ".join(
+                part
+                for part in (user.get("first_name"), user.get("last_name"))
+                if part
+            ) or "Tanpa nama"
+            username = (
+                f"@{user['username']}" if user.get("username") else "tanpa username"
+            )
+            if user_id in settings.allowed_admin_ids:
+                status = "👑 superadmin"
+                action = None
+            elif user["private_allowed"]:
+                status = "✅ private aktif"
+                action = "revoke"
+            else:
+                status = "⛔ private belum aktif"
+                action = "grant"
+            lines.append(
+                f"\n<b>{html.escape(str(name))}</b> "
+                f"({html.escape(str(username))})\n"
+                f"ID: <code>{user_id}</code> · {status}"
+            )
+            if action:
+                action_label = "Cabut akses" if action == "revoke" else "Grant private"
+                rows.append(
+                    [
+                        InlineKeyboardButton(
+                            text=f"{action_label}: {str(username)[:32]}",
+                            callback_data=f"users:{action}:{user_id}:{offset}",
+                        )
+                    ]
+                )
+
+        nav: list[InlineKeyboardButton] = []
+        if offset > 0:
+            nav.append(
+                InlineKeyboardButton(
+                    text="⬅️ Sebelumnya",
+                    callback_data=f"users:page:{max(0, offset - users_page_size)}",
+                )
+            )
+        if offset + users_page_size < total:
+            nav.append(
+                InlineKeyboardButton(
+                    text="Berikutnya ➡️",
+                    callback_data=f"users:page:{offset + users_page_size}",
+                )
+            )
+        if nav:
+            rows.append(nav)
+        text = "\n".join(lines) if users else "<b>Belum ada user yang tercatat.</b>"
+        return text, InlineKeyboardMarkup(inline_keyboard=rows), total
+
     @router.message(Command("users"))
     async def users_command(message: Message, bot: Bot) -> None:
         if (
@@ -298,34 +369,50 @@ def create_router(
         ):
             return
         await acknowledge(message, bot)
-        users = await chat_access.list_users(limit=50)
-        if not users:
-            await message.reply("Belum ada user yang tercatat.")
+        text, keyboard, _ = await render_users_page(0)
+        await message.reply(text, reply_markup=keyboard, parse_mode="HTML")
+
+    @router.callback_query()
+    async def users_callback(query: CallbackQuery) -> None:
+        data = query.data or ""
+        if not data.startswith("users:"):
             return
-        lines = ["<b>User yang tercatat (maksimal 50 terbaru)</b>"]
-        for user in users:
-            name = " ".join(
-                part
-                for part in (user.get("first_name"), user.get("last_name"))
-                if part
-            ) or "Tanpa nama"
-            username = (
-                f" (@{html.escape(str(user['username']))})"
-                if user.get("username")
-                else ""
-            )
-            lines.append(
-                f"• {html.escape(str(name))}{username} "
-                f"— <code>{user['telegram_user_id']}</code>"
-            )
-        page = lines[0]
-        for line in lines[1:]:
-            if len(page) + len(line) + 1 > 3500:
-                await message.reply(page, parse_mode="HTML")
-                page = lines[0] + "\n" + line
+        if (
+            query.from_user.id not in settings.allowed_admin_ids
+            or not isinstance(query.message, Message)
+            or query.message.chat.type != ChatType.PRIVATE
+        ):
+            await query.answer("Aksi ini hanya tersedia untuk superadmin di private.", show_alert=True)
+            return
+        parts = data.split(":")
+        try:
+            if len(parts) == 3 and parts[1] == "page":
+                offset = max(0, int(parts[2]))
+                notice = None
+            elif len(parts) == 4 and parts[1] in ("grant", "revoke"):
+                action, user_id, offset = parts[1], int(parts[2]), max(0, int(parts[3]))
+                await chat_access.set_access(
+                    user_id,
+                    "private",
+                    action == "grant",
+                    query.from_user.id,
+                )
+                notice = "Akses private diberikan." if action == "grant" else "Akses private dicabut."
             else:
-                page += "\n" + line
-        await message.reply(page, parse_mode="HTML")
+                await query.answer("Aksi tidak dikenal.", show_alert=True)
+                return
+        except ValueError:
+            await query.answer("Data tombol tidak valid.", show_alert=True)
+            return
+
+        text, keyboard, total = await render_users_page(offset)
+        if offset >= total and total:
+            offset = ((total - 1) // users_page_size) * users_page_size
+            text, keyboard, _ = await render_users_page(offset)
+        await query.message.edit_text(
+            text, reply_markup=keyboard, parse_mode="HTML"
+        )
+        await query.answer(notice)
 
     async def set_chat_access(
         message: Message, command: CommandObject, enabled: bool, bot: Bot
