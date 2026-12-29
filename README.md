@@ -87,6 +87,12 @@ Saat startup, aplikasi mendaftarkan webhook ke Telegram. Compose tidak mem-publi
 http://ai-bot:8000
 ```
 
+**Tidak perlu menjalankan `setWebhook` secara manual.** Setelah konfigurasi `.env` valid dan container start, aplikasi memanggil Telegram Bot API `setWebhook` dengan URL gabungan `WEBHOOK_BASE_URL` + `WEBHOOK_PATH` dan secret token. Ini terjadi setiap startup. Jika URL atau secret berubah, recreate container:
+
+```bash
+docker compose up -d
+```
+
 Pastikan tunnel/reverse proxy berada di `app-network` dan TLS HTTPS berakhir di sana. Endpoint health check:
 
 ```bash
@@ -94,6 +100,8 @@ curl -i https://bot.domain-anda.com/healthz
 ```
 
 Telegram mengirim update ke `https://bot.domain-anda.com/telegram/webhook` dan secret header divalidasi oleh aplikasi. Jika reverse proxy tidak berada di localhost, sesuaikan `TRUSTED_PROXY_IPS` hanya dengan alamat proxy yang dipercaya.
+
+Untuk memeriksa status webhook di Telegram, panggil `getWebhookInfo` menggunakan Bot API token. Jangan membagikan URL pemeriksaan karena URL itu memuat token bot. Log aplikasi juga mencatat bahwa webhook berhasil didaftarkan (tanpa mencatat token).
 
 Contoh rule ingress Cloudflare Tunnel (sesuaikan dengan konfigurasi tunnel yang sudah ada):
 
