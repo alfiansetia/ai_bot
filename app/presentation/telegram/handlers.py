@@ -80,7 +80,6 @@ def create_router(
             answer = await use_case.execute(question)
             await message.reply(
                 html.escape(answer.text),
-                message_thread_id=message.message_thread_id,
                 parse_mode="HTML",
             )
         except Exception:
@@ -88,7 +87,6 @@ def create_router(
             try:
                 await message.reply(
                     "Maaf, ada kendala saat memproses pesan. Coba lagi sebentar.",
-                    message_thread_id=message.message_thread_id,
                 )
             except Exception:
                 logger.exception("Gagal mengirim pesan error ke Telegram")
@@ -114,7 +112,6 @@ def create_router(
         if not query:
             await message.reply(
                 "Contoh: <code>/search berita teknologi terbaru</code>",
-                message_thread_id=message.message_thread_id,
                 parse_mode="HTML",
             )
             return
@@ -162,7 +159,6 @@ def create_router(
         )
         await message.reply(
             menu,
-            message_thread_id=message.message_thread_id,
             parse_mode="HTML",
         )
 
@@ -213,13 +209,12 @@ def create_router(
                     "Belum ada persona khusus. Contoh: "
                     "<code>/persona jelaskan dengan sabar dan pakai contoh sederhana</code>."
                 )
-            await message.reply(response, message_thread_id=message.message_thread_id)
+            await message.reply(response)
             return
         if args.casefold() == "reset":
             await manage_persona.set(message.from_user.id, None)
             await message.reply(
                 "Persona pribadi dihapus; saya kembali ke gaya default.",
-                message_thread_id=message.message_thread_id,
             )
             return
         try:
@@ -229,7 +224,6 @@ def create_router(
             return
         await message.reply(
             f"Persona pribadi disimpan: <i>{html.escape(saved or '')}</i>",
-            message_thread_id=message.message_thread_id,
         )
 
     @router.message(Command("transcribe"))
@@ -242,7 +236,6 @@ def create_router(
         if target is None or target.voice is None:
             await message.reply(
                 "Balas voice note dengan /transcribe untuk meminta transkripsi.",
-                message_thread_id=message.message_thread_id,
             )
             return
         voice = target.voice
@@ -263,7 +256,6 @@ def create_router(
             logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
             await message.reply(
                 "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
-                message_thread_id=message.message_thread_id,
             )
 
     @router.message()

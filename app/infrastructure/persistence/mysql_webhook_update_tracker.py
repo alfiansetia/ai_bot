@@ -16,13 +16,18 @@ class MySQLWebhookUpdateTracker:
                         WHERE received_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
                         """
                     )
-                await cursor.execute(
-                    """
-                    INSERT IGNORE INTO processed_webhook_updates (update_id, received_at)
-                    VALUES (%s, UTC_TIMESTAMP())
-                    """,
-                    (update_id,),
-                )
-                claimed = cursor.rowcount == 1
+                try:
+                    await cursor.execute(
+                        """
+                        INSERT INTO processed_webhook_updates (update_id, received_at)
+                        VALUES (%s, UTC_TIMESTAMP())
+                        """,
+                        (update_id,),
+                    )
+                    claimed = True
+                except aiomysql.IntegrityError as error:
+                    if error.args[0] != 1062:
+                        raise
+                    claimed = False
         self._claims_since_cleanup = (self._claims_since_cleanup + 1) % 500
         return claimed
