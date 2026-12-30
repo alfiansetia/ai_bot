@@ -12,6 +12,10 @@ class ConversationRepository(Protocol):
 
     async def save_group_message(self, question: IncomingQuestion) -> None: ...
 
+    async def get_group_messages_for_recap(
+        self, *, chat_id: int, days_back: int, limit: int
+    ) -> list[dict[str, object]]: ...
+
     async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]: ...
 
     async def search_chat_history(

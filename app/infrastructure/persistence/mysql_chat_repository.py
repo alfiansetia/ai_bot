@@ -131,6 +131,43 @@ class MySQLChatRepository:
                     await connection.rollback()
                     raise
 
+    async def get_group_messages_for_recap(
+        self, *, chat_id: int, days_back: int, limit: int
+    ) -> list[dict[str, object]]:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT gm.content, gm.sent_at, gm.telegram_user_id,
+                           u.username, u.first_name, u.last_name
+                    FROM group_messages AS gm
+                    JOIN users AS u ON u.telegram_user_id = gm.telegram_user_id
+                    WHERE gm.telegram_chat_id = %s
+                      AND gm.sent_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)
+                    ORDER BY gm.sent_at ASC, gm.id ASC
+                    LIMIT %s
+                    """,
+                    (
+                        chat_id,
+                        min(90, max(1, days_back)),
+                        min(200, max(1, limit)),
+                    ),
+                )
+                rows = await cursor.fetchall()
+        return [
+            {
+                "sent_at": row["sent_at"].isoformat(),
+                "user_id": row["telegram_user_id"],
+                "name": " ".join(
+                    part for part in (row["first_name"], row["last_name"]) if part
+                )
+                or (f"@{row['username']}" if row["username"] else str(row["telegram_user_id"])),
+                "username": row["username"],
+                "text": row["content"][:700],
+            }
+            for row in rows
+        ]
+
     async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]:
         statements = (
             (

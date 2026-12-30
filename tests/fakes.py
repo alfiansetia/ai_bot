@@ -79,6 +79,7 @@ class FakeConversationRepository:
         ]
         self.delete_old_calls: list[int] = []
         self.deleted_user_ids: list[int] = []
+        self.recap_calls: list[dict[str, object]] = []
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
@@ -91,6 +92,50 @@ class FakeConversationRepository:
 
     async def save_group_message(self, question: IncomingQuestion) -> None:
         self.saved_group_messages.append(question)
+
+    async def get_group_messages_for_recap(
+        self, *, chat_id: int, days_back: int, limit: int
+    ) -> list[dict[str, object]]:
+        self.recap_calls.append(
+            {"chat_id": chat_id, "days_back": days_back, "limit": limit}
+        )
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, days_back))
+        selected: list[dict[str, object]] = []
+        for item in self.stored_group_messages:
+            if item.get("telegram_chat_id") != chat_id:
+                continue
+            sent_at = item.get("sent_at")
+            if isinstance(sent_at, datetime):
+                moment = sent_at
+                if moment.tzinfo is None:
+                    moment = moment.replace(tzinfo=timezone.utc)
+                if moment < cutoff:
+                    continue
+            selected.append(item)
+        selected.sort(
+            key=lambda item: (
+                item.get("sent_at") or datetime.min.replace(tzinfo=timezone.utc),
+                str(item.get("telegram_message_id", "")),
+            )
+        )
+        results: list[dict[str, object]] = []
+        for item in selected[: max(1, limit)]:
+            user_id = item.get("telegram_user_id")
+            sent_at = item.get("sent_at")
+            results.append(
+                {
+                    "sent_at": sent_at.isoformat()
+                    if isinstance(sent_at, datetime)
+                    else str(sent_at or ""),
+                    "user_id": user_id,
+                    "name": item.get("name")
+                    or item.get("username")
+                    or str(user_id),
+                    "username": item.get("username"),
+                    "text": str(item.get("text") or item.get("content") or "")[:700],
+                }
+            )
+        return results
 
     async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]:
         self.delete_old_calls.append(retention_days)

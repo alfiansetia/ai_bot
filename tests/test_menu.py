@@ -17,6 +17,7 @@ class TestBuildMenu(unittest.TestCase):
             "<b>1. Chat dan tanya jawab</b>",
             "<code>/search kata kunci</code>",
             "<code>/transcribe</code>",
+            "<code>/rekap</code>",
             "<code>/deletedata</code>",
             "<code>/persona</code>",
             "<code>/allowchat</code>",

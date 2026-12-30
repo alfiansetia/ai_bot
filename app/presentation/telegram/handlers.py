@@ -7,6 +7,7 @@ from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
+from app.application.use_cases.recap_group_chat import RecapGroupChat
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
@@ -24,6 +25,7 @@ def create_router(
     manage_persona: ManageUserPersona,
     chat_access: ChatAccessRepository,
     delete_user_data: DeleteUserData,
+    recap_group_chat: RecapGroupChat,
 ) -> Router:
     router = Router()
 
@@ -40,6 +42,7 @@ def create_router(
             settings.rate_limit_max_requests,
             settings.rate_limit_window_seconds,
         ),
+        recap_group_chat=recap_group_chat,
     )
 
     # Urutan penting: handler pesan biasa (catch-all) diregistrasi terakhir.

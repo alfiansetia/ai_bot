@@ -6,6 +6,7 @@ from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.cleanup_expired_data import CleanupExpiredData
 from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
+from app.application.use_cases.recap_group_chat import RecapGroupChat
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
@@ -35,6 +36,7 @@ class ApplicationContainer:
         self.manage_user_persona: ManageUserPersona | None = None
         self.cleanup_expired_data: CleanupExpiredData | None = None
         self.delete_user_data: DeleteUserData | None = None
+        self.recap_group_chat: RecapGroupChat | None = None
         self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
         self.chat_access: MySQLChatAccessRepository | None = None
 
@@ -73,6 +75,9 @@ class ApplicationContainer:
         )
         self.cleanup_expired_data = CleanupExpiredData(chat_repository)
         self.delete_user_data = DeleteUserData(chat_repository)
+        self.recap_group_chat = RecapGroupChat(
+            conversations=chat_repository, ai_responder=self.ai_responder
+        )
         self.transcribe_voice_message = TranscribeVoiceMessage(self.audio_transcriber)
         self.manage_user_persona = ManageUserPersona(user_preferences)
 

@@ -1,5 +1,6 @@
-"""Command pertanyaan: /ask, /search, /transcribe, dan pesan masuk biasa."""
+"""Command pertanyaan: /ask, /search, /transcribe, /rekap, dan pesan masuk biasa."""
 
+import logging
 import re
 
 from aiogram import Bot, Router
@@ -7,8 +8,12 @@ from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
+from app.application.use_cases.recap_group_chat import parse_recap_days
+from app.presentation.telegram.formatting import format_ai_response
 from app.presentation.telegram.message_context import TelegramMessageContext
 from app.presentation.telegram.send_menu import send_menu
+
+logger = logging.getLogger(__name__)
 
 
 def register_question_commands(router: Router, context: TelegramMessageContext) -> None:
@@ -53,6 +58,60 @@ def register_question_commands(router: Router, context: TelegramMessageContext) 
             )
             return
         await context.transcribe_and_respond(message, target, bot)
+
+    @router.message(Command("rekap"))
+    async def recap_command(
+        message: Message, command: CommandObject, bot: Bot
+    ) -> None:
+        if message.from_user is None or not await context.allowed_here(message):
+            return
+        if message.from_user.id not in context.admin_ids:
+            await message.reply(
+                "Perintah <code>/rekap</code> hanya untuk admin bot.",
+                parse_mode="HTML",
+            )
+            return
+        if message.chat.type == ChatType.PRIVATE:
+            await message.reply(
+                "Perintah <code>/rekap</code> hanya bisa dipakai di grup.",
+                parse_mode="HTML",
+            )
+            return
+        if context.recap_group_chat is None:
+            await message.reply("Maaf, rekap belum tersedia saat ini.")
+            return
+        days = parse_recap_days(command.args)
+        if days is None:
+            await message.reply(
+                "Contoh: <code>/rekap</code> (sehari terakhir) atau "
+                "<code>/rekap 7 hari</code>. Maksimal 90 hari.",
+                parse_mode="HTML",
+            )
+            return
+        if context.rate_limiter is not None and not context.rate_limiter.allow(
+            (message.chat.id, message.from_user.id)
+        ):
+            await message.reply("Terlalu banyak permintaan. Coba lagi sebentar.")
+            return
+        await context.acknowledge(message, bot)
+        try:
+            recap = await context.recap_group_chat.execute(message.chat.id, days)
+        except Exception:
+            logger.exception("Gagal membuat rekap grup")
+            await message.reply(
+                "Maaf, rekap tidak berhasil dibuat. Coba lagi sebentar.",
+            )
+            return
+        if recap is None:
+            await message.reply(
+                f"Tidak ada pesan grup tercatat dalam {days} hari terakhir.",
+            )
+            return
+        label = "sehari terakhir" if days == 1 else f"{days} hari terakhir"
+        await message.reply(
+            f"<b>Rekap grup ({label})</b>\n\n{format_ai_response(recap)}",
+            parse_mode="HTML",
+        )
 
     @router.message()
     async def on_message(message: Message, bot: Bot) -> None:
