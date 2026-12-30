@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     context_token_budget: int = 8000
     rate_limit_max_requests: int = 20
     rate_limit_window_seconds: float = 60.0
+    data_retention_days: int = 90
+    retention_cleanup_interval_hours: float = 24.0
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0
     max_voice_bytes: int = 20 * 1024 * 1024
@@ -66,6 +68,10 @@ class Settings(BaseSettings):
             errors.append("RATE_LIMIT_MAX_REQUESTS harus lebih besar dari 0")
         if self.rate_limit_window_seconds <= 0:
             errors.append("RATE_LIMIT_WINDOW_SECONDS harus lebih besar dari 0")
+        if self.data_retention_days < 1:
+            errors.append("DATA_RETENTION_DAYS minimal 1")
+        if self.retention_cleanup_interval_hours <= 0:
+            errors.append("RETENTION_CLEANUP_INTERVAL_HOURS harus lebih besar dari 0")
         try:
             _ = self.allowed_admin_ids
         except ValueError as error:

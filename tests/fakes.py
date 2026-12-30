@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 
 from app.domain.models import AICompletion, IncomingQuestion, TelegramUserProfile
 
@@ -57,6 +58,9 @@ class FakeConversationRepository:
         *,
         conversation_id: int = 42,
         search_error: Exception | None = None,
+        stored_messages: Iterable[dict[str, object]] | None = None,
+        stored_group_messages: Iterable[dict[str, object]] | None = None,
+        stored_conversations: Iterable[dict[str, object]] | None = None,
     ) -> None:
         self._history = [dict(item) for item in history or []]
         self._search_results = [dict(item) for item in search_results or []]
@@ -66,6 +70,14 @@ class FakeConversationRepository:
         self.saved_assistant: list[tuple[int, str]] = []
         self.saved_group_messages: list[IncomingQuestion] = []
         self.search_calls: list[dict[str, object]] = []
+        self.stored_messages = [dict(item) for item in stored_messages or []]
+        self.stored_group_messages = [
+            dict(item) for item in stored_group_messages or []
+        ]
+        self.stored_conversations = [
+            dict(item) for item in stored_conversations or []
+        ]
+        self.delete_old_calls: list[int] = []
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
@@ -78,6 +90,40 @@ class FakeConversationRepository:
 
     async def save_group_message(self, question: IncomingQuestion) -> None:
         self.saved_group_messages.append(question)
+
+    async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]:
+        self.delete_old_calls.append(retention_days)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+
+        def is_old(value: object) -> bool:
+            moment = value if isinstance(value, datetime) else None
+            if moment is None:
+                return False
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            return moment < cutoff
+
+        messages_before = len(self.stored_messages)
+        self.stored_messages = [
+            item for item in self.stored_messages if not is_old(item.get("created_at"))
+        ]
+        group_before = len(self.stored_group_messages)
+        self.stored_group_messages = [
+            item
+            for item in self.stored_group_messages
+            if not is_old(item.get("sent_at"))
+        ]
+        conversations_before = len(self.stored_conversations)
+        self.stored_conversations = [
+            item
+            for item in self.stored_conversations
+            if item.get("has_messages") or not is_old(item.get("created_at"))
+        ]
+        return {
+            "messages": messages_before - len(self.stored_messages),
+            "group_messages": group_before - len(self.stored_group_messages),
+            "conversations": conversations_before - len(self.stored_conversations),
+        }
 
     async def search_chat_history(
         self,

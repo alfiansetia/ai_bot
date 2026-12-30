@@ -131,6 +131,34 @@ class MySQLChatRepository:
                     await connection.rollback()
                     raise
 
+    async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]:
+        statements = (
+            (
+                "messages",
+                "DELETE FROM messages "
+                "WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
+            ),
+            (
+                "group_messages",
+                "DELETE FROM group_messages "
+                "WHERE sent_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
+            ),
+            (
+                "conversations",
+                "DELETE c FROM conversations AS c "
+                "LEFT JOIN messages AS m ON m.conversation_id = c.id "
+                "WHERE m.id IS NULL "
+                "AND c.created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
+            ),
+        )
+        counts: dict[str, int] = {}
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                for key, statement in statements:
+                    await cursor.execute(statement, (retention_days,))
+                    counts[key] = cursor.rowcount
+        return counts
+
     async def search_chat_history(
         self,
         *,

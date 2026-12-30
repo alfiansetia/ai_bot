@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -14,6 +15,19 @@ from app.container import ApplicationContainer
 from app.presentation.telegram.handlers import create_router
 
 logger = logging.getLogger(__name__)
+
+
+async def _retention_loop(container: ApplicationContainer) -> None:
+    assert container.cleanup_expired_data is not None
+    while True:
+        try:
+            counts = await container.cleanup_expired_data.execute(
+                settings.data_retention_days
+            )
+            logger.info("Pembersihan retensi data selesai: %s", counts)
+        except Exception:
+            logger.exception("Pembersihan retensi data gagal")
+        await asyncio.sleep(settings.retention_cleanup_interval_hours * 3600)
 
 
 @asynccontextmanager
@@ -37,6 +51,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.manage_user_persona is not None
         assert container.webhook_update_tracker is not None
         assert container.chat_access is not None
+        assert container.cleanup_expired_data is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
@@ -58,7 +73,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.container = container
         application.state.webhook_update_tracker = container.webhook_update_tracker
         logger.info("Telegram webhook registered at %s", settings.webhook_path)
-        yield
+        retention_task = asyncio.create_task(_retention_loop(container))
+        try:
+            yield
+        finally:
+            retention_task.cancel()
+            await asyncio.gather(retention_task, return_exceptions=True)
     finally:
         await container.close()
         await bot.session.close()

@@ -12,6 +12,8 @@ class ConversationRepository(Protocol):
 
     async def save_group_message(self, question: IncomingQuestion) -> None: ...
 
+    async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]: ...
+
     async def search_chat_history(
         self,
         *,
