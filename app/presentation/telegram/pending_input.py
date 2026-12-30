@@ -33,7 +33,7 @@ class PendingInputStore:
     def __init__(self) -> None:
         self._entries: dict[tuple[int, int], PendingInput] = {}
 
-    def set(
+    def begin(
         self,
         *,
         chat_id: int,

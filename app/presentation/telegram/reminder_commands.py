@@ -86,7 +86,7 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
             reply_markup=ForceReply(),
             parse_mode="HTML",
         )
-        store.set(
+        store.begin(
             chat_id=message.chat.id,
             user_id=user_id,
             kind=DUE_KIND,
@@ -101,7 +101,7 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
             reply_markup=ForceReply(),
             parse_mode="HTML",
         )
-        store.set(
+        store.begin(
             chat_id=message.chat.id,
             user_id=user_id,
             kind=TITLE_KIND,

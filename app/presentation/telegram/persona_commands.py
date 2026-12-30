@@ -148,7 +148,7 @@ def register_persona_commands(router: Router, context: TelegramMessageContext) -
                     reply_markup=ForceReply(),
                     parse_mode="HTML",
                 )
-                context.pending_inputs.set(
+                context.pending_inputs.begin(
                     chat_id=query.message.chat.id,
                     user_id=user_id,
                     kind=CUSTOM_KIND,
