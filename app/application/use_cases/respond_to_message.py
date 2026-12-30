@@ -49,6 +49,25 @@ SOCIAL_PLATFORMS = (
 )
 
 
+def estimate_tokens(content: str) -> int:
+    """Estimasi kasar token (~4 karakter/token) untuk budgeting konteks."""
+    return max(1, (len(content) + 3) // 4)
+
+
+def trim_history_to_token_budget(
+    history: list[dict[str, str]], budget: int
+) -> list[dict[str, str]]:
+    """Buang pesan terlama sampai estimasi total token muat di budget.
+
+    Pesan terakhir selalu dipertahankan agar konteks tidak kosong.
+    """
+    trimmed = list(history)
+    total = sum(estimate_tokens(item["content"]) for item in trimmed)
+    while len(trimmed) > 1 and total > budget:
+        total -= estimate_tokens(trimmed.pop(0)["content"])
+    return trimmed
+
+
 def requests_current_information(text: str) -> bool:
     normalized = text.casefold()
     return any(term in normalized for term in WEB_SEARCH_TERMS)
@@ -130,11 +149,15 @@ class RespondToMessage:
         ai_responder: AIResponder,
         preferences: UserPreferencesRepository,
         context_limit: int,
+        context_token_budget: int = 8000,
     ) -> None:
+        if context_token_budget <= 0:
+            raise ValueError("CONTEXT_TOKEN_BUDGET harus lebih besar dari 0.")
         self.conversations = conversations
         self.ai_responder = ai_responder
         self.preferences = preferences
         self.context_limit = context_limit
+        self.context_token_budget = context_token_budget
 
     async def execute(self, question: IncomingQuestion) -> Answer:
         conversation_id, history = (
@@ -142,6 +165,7 @@ class RespondToMessage:
                 question, self.context_limit
             )
         )
+        history = trim_history_to_token_budget(history, self.context_token_budget)
         messages: list[dict[str, object]] = [
             {"role": item["role"], "content": item["content"]} for item in history
         ]

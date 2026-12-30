@@ -62,6 +62,7 @@ class ApplicationContainer:
             ai_responder=self.ai_responder,
             preferences=user_preferences,
             context_limit=settings.context_message_limit,
+            context_token_budget=settings.context_token_budget,
         )
         self.archive_group_message = ArchiveGroupMessage(
             conversations=chat_repository

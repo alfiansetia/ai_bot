@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     transcription_base_url: str = ""
     transcription_model: str = "whisper-1"
     context_message_limit: int = 10
+    context_token_budget: int = 8000
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0
     max_voice_bytes: int = 20 * 1024 * 1024
@@ -57,6 +58,8 @@ class Settings(BaseSettings):
             errors.append(
                 "WEBHOOK_SECRET_TOKEN wajib 1-256 karakter: huruf, angka, '_' atau '-'"
             )
+        if self.context_token_budget <= 0:
+            errors.append("CONTEXT_TOKEN_BUDGET harus lebih besar dari 0")
         try:
             _ = self.allowed_admin_ids
         except ValueError as error:

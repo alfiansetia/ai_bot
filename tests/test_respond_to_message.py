@@ -32,6 +32,7 @@ def make_use_case(
     completions: list[AICompletion] | None = None,
     personas: dict[int, str] | None = None,
     context_limit: int = 7,
+    context_token_budget: int = 8000,
 ):
     conversations = FakeConversationRepository(
         history=history,
@@ -40,7 +41,13 @@ def make_use_case(
     )
     ai = FakeAIResponder(completions)
     preferences = FakeUserPreferencesRepository(personas)
-    use_case = RespondToMessage(conversations, ai, preferences, context_limit)
+    use_case = RespondToMessage(
+        conversations,
+        ai,
+        preferences,
+        context_limit,
+        context_token_budget=context_token_budget,
+    )
     return use_case, conversations, ai, preferences
 
 
@@ -381,6 +388,44 @@ class TestRespondToMessage(unittest.IsolatedAsyncioTestCase):
                 answer = await use_case.execute(make_question("halo"))
                 self.assertEqual(answer.text, FALLBACK)
                 self.assertEqual(conversations.saved_assistant, [(42, FALLBACK)])
+
+    async def test_history_is_trimmed_to_token_budget(self) -> None:
+        # Tiap pesan 80 karakter ≈ 20 token; budget 30 hanya menyisakan pesan terakhir.
+        use_case, _, ai, _ = make_use_case(
+            history=[
+                {"role": "user", "content": "a" * 80},
+                {"role": "assistant", "content": "b" * 80},
+                {"role": "user", "content": "c" * 80},
+            ],
+            context_token_budget=30,
+        )
+
+        await use_case.execute(make_question("halo"))
+
+        self.assertEqual(
+            ai.calls[0]["messages"],
+            [
+                {"role": "user", "content": "c" * 80},
+                {"role": "user", "content": "halo"},
+            ],
+        )
+
+    async def test_history_within_token_budget_is_unchanged(self) -> None:
+        history = [
+            {"role": "user", "content": "halo"},
+            {"role": "assistant", "content": "halo juga"},
+        ]
+        use_case, _, ai, _ = make_use_case(
+            history=history, context_token_budget=1000
+        )
+
+        await use_case.execute(make_question("lanjutkan"))
+
+        self.assertEqual(ai.calls[0]["messages"][:2], history)
+
+    def test_non_positive_token_budget_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "CONTEXT_TOKEN_BUDGET"):
+            make_use_case(context_token_budget=0)
 
     async def test_long_answer_is_truncated_to_4000_chars(self) -> None:
         use_case, conversations, _, _ = make_use_case(
