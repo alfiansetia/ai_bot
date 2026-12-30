@@ -9,7 +9,7 @@ import unittest
 HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 
 if HAS_AIOGRAM:
-    from app.presentation.telegram.handlers import format_ai_response
+    from app.presentation.telegram.formatting import format_ai_response
 else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     format_ai_response = None  # type: ignore[assignment]
 

@@ -14,6 +14,7 @@ if HAS_AIOGRAM:
     from aiogram.enums import ChatType
 
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+    from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.respond_to_message import RespondToMessage
     from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
     from app.presentation.telegram.message_context import (
@@ -25,6 +26,7 @@ else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     TelegramMessageContext = None  # type: ignore[assignment]
     ACK_REACTIONS = ()  # type: ignore[assignment]
     ArchiveGroupMessage = None  # type: ignore[assignment]
+    ManageUserPersona = None  # type: ignore[assignment]
     RespondToMessage = None  # type: ignore[assignment]
     TranscribeVoiceMessage = None  # type: ignore[assignment]
 
@@ -90,15 +92,17 @@ def make_context(
     max_voice_bytes: int = 20 * 1024 * 1024,
 ) -> "TelegramMessageContext":
     conversations = conversations or FakeConversationRepository()
+    preferences = FakeUserPreferencesRepository()
     return TelegramMessageContext(
         respond_to_message=RespondToMessage(
             conversations,
             ai_responder or FakeAIResponder(),
-            FakeUserPreferencesRepository(),
+            preferences,
             context_limit=10,
         ),
         archive_message=ArchiveGroupMessage(conversations),
         transcribe_voice=TranscribeVoiceMessage(transcriber or FakeAudioTranscriber()),
+        manage_persona=ManageUserPersona(preferences),
         chat_access=chat_access or FakeChatAccessRepository(),
         admin_ids={ADMIN_ID},
         max_voice_bytes=max_voice_bytes,
