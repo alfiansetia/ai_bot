@@ -51,8 +51,14 @@ jobs:
             echo "==> Pull kode terbaru"
             git pull --ff-only origin main
 
-            echo "==> Rebuild & restart container"
-            docker compose up -d --build --remove-orphans
+            echo "==> Build image"
+            docker compose build ai-bot
+
+            echo "==> Jalankan migrasi database (otomatis, idempoten)"
+            docker compose run --rm ai-bot alembic upgrade head
+
+            echo "==> Restart container"
+            docker compose up -d --remove-orphans
 
             echo "==> Tunggu webhook app sehat"
             HEALTHY=0

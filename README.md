@@ -85,7 +85,7 @@ pip install -r requirements-dev.txt
 alembic upgrade head
 ```
 
-Database yang sudah dibuat dari `schema.sql` dapat langsung ditandai dengan `alembic stamp head` tanpa menjalankan ulang DDL.
+Database yang sudah dibuat dari `schema.sql` tidak perlu di-stamp manual: workflow deploy menjalankan `alembic upgrade head` otomatis di VPS setiap deploy (lihat bagian Auto-deploy di bawah), dan migrasi `0001_initial` hanya berisi `CREATE TABLE IF NOT EXISTS` sehingga aman untuk database yang sudah terisi. Jangan pernah menjalankan `alembic downgrade` di produksi karena isinya `DROP TABLE`.
 
 ### 5. Build dan jalankan container
 
@@ -220,7 +220,7 @@ Workflow `.github/workflows/deploy.yml` otomatis deploy saat ada push ke branch 
 - `SSH_PORT`: port SSH; boleh dikosongkan untuk default `22`.
 - `PROJECT_PATH`: path checkout project di VPS, misalnya `/opt/ai_bot`.
 
-Selain itu, VPS harus bisa menjalankan `git pull` dari repository. Pasang public key VPS sebagai deploy key read-only di GitHub, atau siapkan kredensial Git lain yang aman. Pastikan project sudah di-clone di `PROJECT_PATH`, `.env` sudah ada, dan network Docker `app-network` tersedia. Workflow memeriksa semuanya, lalu melakukan fast-forward pull, rebuild container, dan health check. Jika deploy gagal, lihat output job di tab **Actions**.
+Selain itu, VPS harus bisa menjalankan `git pull` dari repository. Pasang public key VPS sebagai deploy key read-only di GitHub, atau siapkan kredensial Git lain yang aman. Pastikan project sudah di-clone di `PROJECT_PATH`, `.env` sudah ada, dan network Docker `app-network` tersedia. Workflow memeriksa semuanya, lalu melakukan fast-forward pull, menjalankan migrasi Alembic otomatis (`docker compose run --rm ai-bot alembic upgrade head` — idempoten, dan deploy berhenti sebelum restart bila migrasi gagal), rebuild container, dan health check. Jika deploy gagal, lihat output job di tab **Actions**.
 
 Hentikan stack bot:
 

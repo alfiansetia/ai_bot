@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir -r requirements.lock
 
 COPY app ./app
 COPY .ai ./.ai
+COPY alembic.ini ./alembic.ini
+COPY migrations ./migrations
 
 RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /app
