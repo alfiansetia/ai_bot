@@ -1,5 +1,4 @@
 import logging
-import re
 import secrets
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -19,14 +18,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    if not settings.webhook_base_url.startswith("https://"):
-        raise RuntimeError("WEBHOOK_BASE_URL harus berupa URL HTTPS publik")
-    if not settings.webhook_path.startswith("/"):
-        raise RuntimeError("WEBHOOK_PATH harus dimulai dengan '/'")
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", settings.webhook_secret_token):
-        raise RuntimeError(
-            "WEBHOOK_SECRET_TOKEN wajib 1-256 karakter: huruf, angka, '_' atau '-'"
-        )
+    try:
+        settings.require_configured()
+    except ValueError as error:
+        raise RuntimeError(str(error)) from error
 
     container = ApplicationContainer()
     bot = Bot(

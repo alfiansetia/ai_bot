@@ -1,3 +1,5 @@
+import re
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +37,34 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    def require_configured(self) -> None:
+        """Gagal lebih awal bila konfigurasi wajib belum valid.
+
+        Dipanggil saat startup (bukan saat Settings dibuat) agar
+        modul dapat diimpor oleh test/alat tanpa kredensial asli.
+        """
+        errors: list[str] = []
+        if not self.telegram_bot_token.strip():
+            errors.append("TELEGRAM_BOT_TOKEN wajib diisi")
+        if not self.ai_api_key.strip():
+            errors.append("AI_API_KEY wajib diisi")
+        if not self.webhook_base_url.startswith("https://"):
+            errors.append("WEBHOOK_BASE_URL harus berupa URL HTTPS publik")
+        if not self.webhook_path.startswith("/"):
+            errors.append("WEBHOOK_PATH harus dimulai dengan '/'")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", self.webhook_secret_token):
+            errors.append(
+                "WEBHOOK_SECRET_TOKEN wajib 1-256 karakter: huruf, angka, '_' atau '-'"
+            )
+        try:
+            _ = self.allowed_admin_ids
+        except ValueError as error:
+            errors.append(str(error))
+        if errors:
+            raise ValueError(
+                "Konfigurasi belum valid:\n- " + "\n- ".join(errors)
+            )
 
     @property
     def allowed_admin_ids(self) -> set[int]:
