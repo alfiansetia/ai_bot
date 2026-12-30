@@ -87,6 +87,9 @@ class TestRequireConfigured(unittest.TestCase):
         # akan muncul saat startup container, bukan di validasi ini.
         self.make_settings(mysql_password="").require_configured()
 
+    def test_default_retention_is_365_days(self) -> None:
+        self.assertEqual(self.make_settings().data_retention_days, 365)
+
 
 if __name__ == "__main__":
     unittest.main()

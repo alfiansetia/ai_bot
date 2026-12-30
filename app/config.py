@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     context_token_budget: int = 8000
     rate_limit_max_requests: int = 20
     rate_limit_window_seconds: float = 60.0
-    data_retention_days: int = 90
+    data_retention_days: int = 365
     retention_cleanup_interval_hours: float = 24.0
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0

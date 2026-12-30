@@ -61,7 +61,7 @@ WEB_SEARCH_MODEL=gpt-6.3-astra
 CONTEXT_TOKEN_BUDGET=8000
 RATE_LIMIT_MAX_REQUESTS=20
 RATE_LIMIT_WINDOW_SECONDS=60
-DATA_RETENTION_DAYS=90
+DATA_RETENTION_DAYS=365
 RETENTION_CLEANUP_INTERVAL_HOURS=24
 ```
 
@@ -216,7 +216,7 @@ docker compose down
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
 - Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
 - Setiap user dapat menghapus datanya sendiri dengan `/deletedata` (riwayat pesan, arsip pesan grup, persona, dan profil); hak akses chat yang sudah diberikan tidak ikut dicabut.
-- Pembersihan retensi berjalan saat startup lalu tiap `RETENTION_CLEANUP_INTERVAL_HOURS` jam: `messages`, `group_messages`, dan conversation kosong yang lebih tua dari `DATA_RETENTION_DAYS` (default 90) dihapus.
+- Pembersihan retensi berjalan saat startup lalu tiap `RETENTION_CLEANUP_INTERVAL_HOURS` jam: `messages`, `group_messages`, dan conversation kosong yang lebih tua dari `DATA_RETENTION_DAYS` (default 365) dihapus.
 - Permintaan AI dibatasi `RATE_LIMIT_MAX_REQUESTS` per user+chat dalam jendela `RATE_LIMIT_WINDOW_SECONDS` detik (default 20/60), dan konteks percakapan dibatasi `CONTEXT_TOKEN_BUDGET` token (default 8000) selain `CONTEXT_MESSAGE_LIMIT` pesan.
 - Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Pertanyaan private yang merujuk ke hal sebelumnya juga memicu pencarian kata kunci di riwayat chat private user itu. Tool rekap grup dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
 - Webhook menyimpan `update_id` yang sudah diproses selama 30 hari agar retry Telegram tidak membuat balasan duplikat.
