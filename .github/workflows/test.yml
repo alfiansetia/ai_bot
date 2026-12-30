@@ -1,0 +1,39 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    name: Lint & unit test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check app tests migrations
+
+      - name: Unit tests
+        env:
+          TELEGRAM_BOT_TOKEN: token-uji
+          AI_API_KEY: key-uji
+          ADMIN_USER_IDS: "123456789"
+          WEBHOOK_BASE_URL: https://bot.example.com
+          WEBHOOK_SECRET_TOKEN: secret-uji
+        run: python -m unittest discover -s tests -t .

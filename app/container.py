@@ -10,12 +10,12 @@ from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
 from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
-from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
 from app.infrastructure.ai.openai_audio_transcriber import OpenAIAudioTranscriber
-from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
+from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
 from app.infrastructure.persistence.mysql_chat_access_repository import (
     MySQLChatAccessRepository,
 )
+from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
 from app.infrastructure.persistence.mysql_user_preferences_repository import (
     MySQLUserPreferencesRepository,
 )

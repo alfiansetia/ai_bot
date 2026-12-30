@@ -15,7 +15,9 @@ if HAS_AIOGRAM:
     from app.application.use_cases.delete_user_data import DeleteUserData
     from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.respond_to_message import RespondToMessage
-    from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
+    from app.application.use_cases.transcribe_voice_message import (
+        TranscribeVoiceMessage,
+    )
     from app.presentation.telegram.handlers import create_router
 else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     create_router = None  # type: ignore[assignment]

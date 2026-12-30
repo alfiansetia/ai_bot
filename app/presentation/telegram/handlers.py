@@ -3,12 +3,12 @@
 from aiogram import Router
 
 from app.application.ports import ChatAccessRepository
+from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
-from app.application.rate_limit import SlidingWindowRateLimiter
 from app.config import settings
 from app.presentation.telegram.access_commands import register_access_commands
 from app.presentation.telegram.message_context import TelegramMessageContext
