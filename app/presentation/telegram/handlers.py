@@ -7,6 +7,7 @@ from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
+from app.application.rate_limit import SlidingWindowRateLimiter
 from app.config import settings
 from app.presentation.telegram.access_commands import register_access_commands
 from app.presentation.telegram.message_context import TelegramMessageContext
@@ -32,6 +33,10 @@ def create_router(
         chat_access=chat_access,
         admin_ids=settings.allowed_admin_ids,
         max_voice_bytes=settings.max_voice_bytes,
+        rate_limiter=SlidingWindowRateLimiter(
+            settings.rate_limit_max_requests,
+            settings.rate_limit_window_seconds,
+        ),
     )
 
     # Urutan penting: handler pesan biasa (catch-all) diregistrasi terakhir.

@@ -13,6 +13,7 @@ HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 if HAS_AIOGRAM:
     from aiogram.enums import ChatType
 
+    from app.application.rate_limit import SlidingWindowRateLimiter
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
     from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.respond_to_message import RespondToMessage
@@ -26,6 +27,7 @@ else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     TelegramMessageContext = None  # type: ignore[assignment]
     ACK_REACTIONS = ()  # type: ignore[assignment]
     ArchiveGroupMessage = None  # type: ignore[assignment]
+    SlidingWindowRateLimiter = None  # type: ignore[assignment]
     ManageUserPersona = None  # type: ignore[assignment]
     RespondToMessage = None  # type: ignore[assignment]
     TranscribeVoiceMessage = None  # type: ignore[assignment]
@@ -90,6 +92,7 @@ def make_context(
     ai_responder=None,
     transcriber: FakeAudioTranscriber | None = None,
     max_voice_bytes: int = 20 * 1024 * 1024,
+    rate_limiter=None,
 ) -> "TelegramMessageContext":
     conversations = conversations or FakeConversationRepository()
     preferences = FakeUserPreferencesRepository()
@@ -106,6 +109,7 @@ def make_context(
         chat_access=chat_access or FakeChatAccessRepository(),
         admin_ids={ADMIN_ID},
         max_voice_bytes=max_voice_bytes,
+        rate_limiter=rate_limiter,
     )
 
 
@@ -355,6 +359,25 @@ class TestProcess(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(bot.reaction_calls, [])
         self.assertEqual(len(message.replies), 1)
+
+    async def test_rate_limit_blocks_excess_requests_before_ai(self) -> None:
+        ai = FakeAIResponder()
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        limiter = SlidingWindowRateLimiter(2, 60.0, clock=lambda: 1000.0)
+        context = make_context(
+            chat_access, ai_responder=ai, rate_limiter=limiter
+        )
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+        bot = FakeBot()
+
+        for _ in range(3):
+            await context.process(message, "apa kabar?", bot, react_first=False)
+
+        self.assertEqual(len(ai.calls), 2)
+        self.assertEqual(
+            message.replies[-1],
+            ("Terlalu banyak permintaan. Coba lagi sebentar.", {}),
+        )
 
 
 @unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")

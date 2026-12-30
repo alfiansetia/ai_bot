@@ -15,6 +15,7 @@ from aiogram.enums import ChatType
 from aiogram.types import Message, ReactionTypeEmoji
 
 from app.application.ports import ChatAccessRepository
+from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
@@ -37,6 +38,7 @@ class TelegramMessageContext:
         chat_access: ChatAccessRepository,
         admin_ids: set[int],
         max_voice_bytes: int,
+        rate_limiter: SlidingWindowRateLimiter | None = None,
     ) -> None:
         self.respond_to_message = respond_to_message
         self.archive_message = archive_message
@@ -45,6 +47,7 @@ class TelegramMessageContext:
         self.chat_access = chat_access
         self.admin_ids = admin_ids
         self.max_voice_bytes = max_voice_bytes
+        self.rate_limiter = rate_limiter
 
     def make_question(
         self,
@@ -158,6 +161,11 @@ class TelegramMessageContext:
             return
         try:
             if not await self.allowed_here(message):
+                return
+            if self.rate_limiter is not None and not self.rate_limiter.allow(
+                (message.chat.id, question.user.user_id)
+            ):
+                await message.reply("Terlalu banyak permintaan. Coba lagi sebentar.")
                 return
             if react_first:
                 await self.acknowledge(message, bot)

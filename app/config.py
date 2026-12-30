@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     transcription_model: str = "whisper-1"
     context_message_limit: int = 10
     context_token_budget: int = 8000
+    rate_limit_max_requests: int = 20
+    rate_limit_window_seconds: float = 60.0
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0
     max_voice_bytes: int = 20 * 1024 * 1024
@@ -60,6 +62,10 @@ class Settings(BaseSettings):
             )
         if self.context_token_budget <= 0:
             errors.append("CONTEXT_TOKEN_BUDGET harus lebih besar dari 0")
+        if self.rate_limit_max_requests <= 0:
+            errors.append("RATE_LIMIT_MAX_REQUESTS harus lebih besar dari 0")
+        if self.rate_limit_window_seconds <= 0:
+            errors.append("RATE_LIMIT_WINDOW_SECONDS harus lebih besar dari 0")
         try:
             _ = self.allowed_admin_ids
         except ValueError as error:
