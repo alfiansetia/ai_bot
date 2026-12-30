@@ -174,3 +174,59 @@ class FakeAudioTranscriber:
             }
         )
         return self.transcript
+
+
+class FakeChatAccessRepository:
+    """Menggantikan ChatAccessRepository dengan data in-memory."""
+
+    def __init__(
+        self,
+        *,
+        users: Iterable[dict[str, object]] | None = None,
+        chats: Iterable[dict[str, object]] | None = None,
+        allowed_private_ids: Iterable[int] = (),
+        allowed_group_ids: Iterable[int] = (),
+        usernames: dict[str, int] | None = None,
+    ) -> None:
+        self._users = [dict(user) for user in users or []]
+        self._chats = [dict(chat) for chat in chats or []]
+        self._allowed_private_ids = set(allowed_private_ids)
+        self._allowed_group_ids = set(allowed_group_ids)
+        self._usernames = {
+            name.lstrip("@").casefold(): chat_id
+            for name, chat_id in (usernames or {}).items()
+        }
+        self.recorded_users: list[TelegramUserProfile] = []
+        self.observed_groups: list[tuple[int, str | None]] = []
+        self.set_access_calls: list[tuple[int, str, bool, int]] = []
+        self.is_allowed_calls: list[tuple[int, str]] = []
+
+    async def record_user(self, user: TelegramUserProfile) -> None:
+        self.recorded_users.append(user)
+
+    async def observe_group(self, chat_id: int, title: str | None) -> bool:
+        self.observed_groups.append((chat_id, title))
+        return chat_id in self._allowed_group_ids
+
+    async def set_access(
+        self, chat_id: int, chat_type: str, enabled: bool, granted_by: int
+    ) -> None:
+        self.set_access_calls.append((chat_id, chat_type, enabled, granted_by))
+
+    async def is_allowed(self, chat_id: int, chat_type: str) -> bool:
+        self.is_allowed_calls.append((chat_id, chat_type))
+        if chat_type == "private":
+            return chat_id in self._allowed_private_ids
+        return chat_id in self._allowed_group_ids
+
+    async def find_user_chat_id(self, username: str) -> int | None:
+        return self._usernames.get(username.lstrip("@").casefold())
+
+    async def list_chats(self) -> list[dict[str, object]]:
+        return [dict(chat) for chat in self._chats]
+
+    async def list_users(
+        self, limit: int = 8, offset: int = 0
+    ) -> tuple[list[dict[str, object]], int]:
+        page = [dict(user) for user in self._users[offset : offset + limit]]
+        return page, len(self._users)

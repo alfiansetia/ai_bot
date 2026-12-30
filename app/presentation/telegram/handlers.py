@@ -24,6 +24,7 @@ from app.application.ports import ChatAccessRepository
 from app.domain.models import IncomingQuestion, TelegramUserProfile
 from app.presentation.telegram.formatting import format_ai_response
 from app.presentation.telegram.menu import build_menu
+from app.presentation.telegram.users_page import render_users_page as build_users_page
 
 logger = logging.getLogger(__name__)
 ACK_REACTIONS = ("👀", "🤔", "👍", "✅", "😄", "❤️", "🫡")
@@ -270,65 +271,12 @@ def create_router(
     async def render_users_page(
         offset: int,
     ) -> tuple[str, InlineKeyboardMarkup, int]:
-        users, total = await chat_access.list_users(
-            limit=users_page_size, offset=offset
+        return await build_users_page(
+            chat_access,
+            offset,
+            page_size=users_page_size,
+            admin_ids=settings.allowed_admin_ids,
         )
-        lines = [f"<b>User tercatat</b> — {total} total"]
-        rows: list[list[InlineKeyboardButton]] = []
-        for user in users:
-            user_id = int(user["telegram_user_id"])
-            name = " ".join(
-                part
-                for part in (user.get("first_name"), user.get("last_name"))
-                if part
-            ) or "Tanpa nama"
-            username = (
-                f"@{user['username']}" if user.get("username") else "tanpa username"
-            )
-            if user_id in settings.allowed_admin_ids:
-                status = "👑 superadmin"
-                action = None
-            elif user["private_allowed"]:
-                status = "✅ private aktif"
-                action = "revoke"
-            else:
-                status = "⛔ private belum aktif"
-                action = "grant"
-            lines.append(
-                f"\n<b>{html.escape(str(name))}</b> "
-                f"({html.escape(str(username))})\n"
-                f"ID: <code>{user_id}</code> · {status}"
-            )
-            if action:
-                action_label = "Cabut akses" if action == "revoke" else "Grant private"
-                rows.append(
-                    [
-                        InlineKeyboardButton(
-                            text=f"{action_label}: {str(username)[:32]}",
-                            callback_data=f"users:{action}:{user_id}:{offset}",
-                        )
-                    ]
-                )
-
-        nav: list[InlineKeyboardButton] = []
-        if offset > 0:
-            nav.append(
-                InlineKeyboardButton(
-                    text="⬅️ Sebelumnya",
-                    callback_data=f"users:page:{max(0, offset - users_page_size)}",
-                )
-            )
-        if offset + users_page_size < total:
-            nav.append(
-                InlineKeyboardButton(
-                    text="Berikutnya ➡️",
-                    callback_data=f"users:page:{offset + users_page_size}",
-                )
-            )
-        if nav:
-            rows.append(nav)
-        text = "\n".join(lines) if users else "<b>Belum ada user yang tercatat.</b>"
-        return text, InlineKeyboardMarkup(inline_keyboard=rows), total
 
     @router.message(Command("users"))
     async def users_command(message: Message, bot: Bot) -> None:
