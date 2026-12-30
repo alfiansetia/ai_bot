@@ -54,6 +54,7 @@ def build_menu(
         "• <code>/ask pertanyaan</code> — tanya di chat yang sudah diizinkan.\n"
         "• <code>/search kata kunci</code> — cari web di chat yang sudah diizinkan.\n"
         "• <code>/transcribe</code> — balas voice note di grup untuk transkripsi.\n"
+        "• <code>/deletedata</code> — hapus riwayat, persona, dan profil kamu dari bot.\n"
         "• <code>/persona</code>, <code>/persona gaya</code>, "
         "<code>/persona reset</code> — kelola persona sendiri.\n\n"
         "• <code>/chats</code>, <code>/users</code>, <code>/chatid</code>, "

@@ -58,6 +58,11 @@ MYSQL_PASSWORD=...
 AI_API_KEY=...
 AI_MODEL=gpt-4o-mini
 WEB_SEARCH_MODEL=gpt-6.3-astra
+CONTEXT_TOKEN_BUDGET=8000
+RATE_LIMIT_MAX_REQUESTS=20
+RATE_LIMIT_WINDOW_SECONDS=60
+DATA_RETENTION_DAYS=90
+RETENTION_CLEANUP_INTERVAL_HOURS=24
 ```
 
 `WEBHOOK_BASE_URL` harus origin HTTPS publik **tanpa** path `/telegram/webhook`; aplikasi menambahkan `WEBHOOK_PATH` sendiri. Jangan commit `.env`. `.dockerignore` juga mencegah file itu masuk image.
@@ -71,6 +76,16 @@ Jalankan lewat MySQL client/admin tool yang dapat terhubung ke database:
 ```bash
 mysql -h HOST_MYSQL -P 3306 -u USER_MYSQL -p < schema.sql
 ```
+
+Alternatif yang direkomendasikan untuk perubahan schema berikutnya adalah migrasi Alembic di folder `migrations/` (`0001_initial` selaras dengan `schema.sql`). Migrasi membaca `MYSQL_*` dari environment shell:
+
+```bash
+pip install -r requirements-dev.txt
+# Ekspor MYSQL_HOST/MYSQL_PORT/MYSQL_DATABASE/MYSQL_USER/MYSQL_PASSWORD dari .env ke shell, lalu:
+alembic upgrade head
+```
+
+Database yang sudah dibuat dari `schema.sql` dapat langsung ditandai dengan `alembic stamp head` tanpa menjalankan ulang DDL.
 
 ### 5. Build dan jalankan container
 
@@ -200,6 +215,9 @@ docker compose down
 - Di private yang sudah diizinkan, voice note langsung ditranskrip dan dijawab; teks transkrip juga ditampilkan. Di grup, balas voice note dengan `/transcribe`. Audio hanya disimpan sementara di memori, bukan disk.
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
 - Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
+- Setiap user dapat menghapus datanya sendiri dengan `/deletedata` (riwayat pesan, arsip pesan grup, persona, dan profil); hak akses chat yang sudah diberikan tidak ikut dicabut.
+- Pembersihan retensi berjalan saat startup lalu tiap `RETENTION_CLEANUP_INTERVAL_HOURS` jam: `messages`, `group_messages`, dan conversation kosong yang lebih tua dari `DATA_RETENTION_DAYS` (default 90) dihapus.
+- Permintaan AI dibatasi `RATE_LIMIT_MAX_REQUESTS` per user+chat dalam jendela `RATE_LIMIT_WINDOW_SECONDS` detik (default 20/60), dan konteks percakapan dibatasi `CONTEXT_TOKEN_BUDGET` token (default 8000) selain `CONTEXT_MESSAGE_LIMIT` pesan.
 - Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Pertanyaan private yang merujuk ke hal sebelumnya juga memicu pencarian kata kunci di riwayat chat private user itu. Tool rekap grup dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
 - Webhook menyimpan `update_id` yang sudah diproses selama 30 hari agar retry Telegram tidak membuat balasan duplikat.
 
@@ -213,7 +231,7 @@ python -m venv .venv
 source .venv/bin/activate
 # Windows PowerShell:
 # .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.lock -r requirements-dev.txt
 cp .env.example .env
 ```
 
@@ -221,6 +239,13 @@ Isi `.env`, termasuk `WEBHOOK_BASE_URL` HTTPS publik dan `WEBHOOK_SECRET_TOKEN`,
 
 ```bash
 python -m app
+```
+
+Jalankan test offline (fake in-memory, tanpa MySQL/Telegram/OpenAI asli) dan lint:
+
+```bash
+python -m unittest discover -s tests -t .
+ruff check app tests migrations
 ```
 
 Aplikasi ini webhook-only; untuk development lokal gunakan tunnel HTTPS menuju port `8000`.
@@ -241,6 +266,11 @@ app/
   prompts/
 PRD.md
 schema.sql
+migrations/          # migrasi Alembic (0001_initial selaras schema.sql)
+tests/               # unit test offline dengan fake in-memory
+requirements.lock    # pin dependensi runtime (Linux, Python 3.13)
+requirements-dev.txt # alembic, pymysql, ruff
+pyproject.toml       # konfigurasi ruff
 ```
 
 Prompt dan guardrail dikelola di `.ai/prompts/`; arsitektur dan aturan pemeliharaan ada di `.ai/architecture.md`.
