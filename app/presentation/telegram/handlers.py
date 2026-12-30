@@ -21,9 +21,10 @@ from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.config import settings
 from app.application.ports import ChatAccessRepository
-from app.domain.models import IncomingQuestion, TelegramUserProfile
+from app.domain.models import TelegramUserProfile
 from app.presentation.telegram.formatting import format_ai_response
 from app.presentation.telegram.menu import build_menu
+from app.presentation.telegram.message_context import TelegramMessageContext
 from app.presentation.telegram.users_page import render_users_page as build_users_page
 
 logger = logging.getLogger(__name__)
@@ -39,44 +40,12 @@ def create_router(
 ) -> Router:
     router = Router()
 
-    def make_question(
-        message: Message, prompt: str, force_web_search: bool = False
-    ) -> IncomingQuestion | None:
-        if not prompt.strip() or message.from_user is None:
-            return None
-        user = message.from_user
-        return IncomingQuestion(
-            chat_id=message.chat.id,
-            thread_id=message.message_thread_id or 0,
-            telegram_message_id=message.message_id,
-            user=TelegramUserProfile(
-                user_id=user.id,
-                username=user.username,
-                first_name=user.first_name,
-                last_name=user.last_name,
-                language_code=user.language_code,
-            ),
-            text=prompt.strip(),
-            allow_history_search=(
-                message.chat.type == ChatType.PRIVATE
-                or user.id in settings.allowed_admin_ids
-            ),
-            is_admin=user.id in settings.allowed_admin_ids,
-            force_web_search=force_web_search,
-        )
-
-    async def allowed_here(message: Message) -> bool:
-        if message.chat.type == ChatType.PRIVATE:
-            return bool(
-                message.from_user
-                and (
-                    message.from_user.id in settings.allowed_admin_ids
-                    or await chat_access.is_allowed(message.chat.id, "private")
-                )
-            )
-        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
-            return await chat_access.observe_group(message.chat.id, message.chat.title)
-        return False
+    context = TelegramMessageContext(
+        chat_access=chat_access,
+        admin_ids=settings.allowed_admin_ids,
+    )
+    make_question = context.make_question
+    allowed_here = context.allowed_here
 
     async def acknowledge(message: Message, bot: Bot) -> None:
         emoji = random.choice(ACK_REACTIONS)
