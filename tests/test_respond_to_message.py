@@ -427,6 +427,24 @@ class TestRespondToMessage(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "CONTEXT_TOKEN_BUDGET"):
             make_use_case(context_token_budget=0)
 
+    async def test_request_and_response_logged_without_content(self) -> None:
+        use_case, _, _, _ = make_use_case(
+            completions=[AICompletion(text="jawaban rahasia", tool_calls=[])]
+        )
+
+        with self.assertLogs(
+            "app.application.use_cases.respond_to_message", level="INFO"
+        ) as logs:
+            await use_case.execute(make_question("pertanyaan rahasia xyz"))
+
+        joined = "\n".join(logs.output)
+        self.assertIn("ai_request", joined)
+        self.assertIn("ai_response", joined)
+        self.assertIn("duration_ms=", joined)
+        self.assertIn("tool_calls=0", joined)
+        self.assertNotIn("pertanyaan rahasia xyz", joined)
+        self.assertNotIn("jawaban rahasia", joined)
+
     async def test_long_answer_is_truncated_to_4000_chars(self) -> None:
         use_case, conversations, _, _ = make_use_case(
             completions=[AICompletion(text="a" * 5000, tool_calls=[])]

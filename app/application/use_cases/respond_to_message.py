@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 
 from app.application.ports import (
     AIResponder,
@@ -160,6 +161,7 @@ class RespondToMessage:
         self.context_token_budget = context_token_budget
 
     async def execute(self, question: IncomingQuestion) -> Answer:
+        started_at = time.monotonic()
         conversation_id, history = (
             await self.conversations.get_context_and_save_user_message(
                 question, self.context_limit
@@ -224,7 +226,18 @@ class RespondToMessage:
             except Exception:
                 logger.exception("Gagal mengambil konteks riwayat private")
 
+        logger.info(
+            "ai_request chat_id=%s user_id=%s is_admin=%s web_search=%s "
+            "history_messages=%s text_chars=%s",
+            question.chat_id,
+            question.user.user_id,
+            question.is_admin,
+            web_search,
+            len(history),
+            len(question.text),
+        )
         response: str | None = None
+        tool_calls_executed = 0
         for _ in range(4):
             completion = await self.ai_responder.complete(
                 messages, tools, persona, question.is_admin, web_search
@@ -232,6 +245,7 @@ class RespondToMessage:
             if not completion.tool_calls:
                 response = completion.text
                 break
+            tool_calls_executed += len(completion.tool_calls)
             messages.append(
                 {
                     "role": "assistant",
@@ -279,5 +293,15 @@ class RespondToMessage:
         if not response:
             response = "Maaf, saya belum bisa menyelesaikan permintaan itu."
         response = response[:4000]
+        logger.info(
+            "ai_response chat_id=%s user_id=%s duration_ms=%s "
+            "response_chars=%s tool_calls=%s web_search=%s",
+            question.chat_id,
+            question.user.user_id,
+            int((time.monotonic() - started_at) * 1000),
+            len(response),
+            tool_calls_executed,
+            web_search,
+        )
         await self.conversations.save_assistant_message(conversation_id, response)
         return Answer(conversation_id=conversation_id, text=response)
