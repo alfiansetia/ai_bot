@@ -9,11 +9,21 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
 from app.application.use_cases.recap_group_chat import parse_recap_days
-from app.presentation.telegram.formatting import format_ai_response
+from app.presentation.telegram.formatting import (
+    build_reply_context_prompt,
+    format_ai_response,
+)
 from app.presentation.telegram.message_context import TelegramMessageContext
 from app.presentation.telegram.send_menu import send_menu
 
 logger = logging.getLogger(__name__)
+
+
+def _replied_text(message: Message) -> str | None:
+    replied = message.reply_to_message
+    if replied is None:
+        return None
+    return replied.text or replied.caption
 
 
 def register_question_commands(router: Router, context: TelegramMessageContext) -> None:
@@ -25,7 +35,12 @@ def register_question_commands(router: Router, context: TelegramMessageContext) 
             return
         await context.acknowledge(message, bot)
         await context.archive_group_message(message)
-        await context.process(message, command.args or "", bot, react_first=False)
+        await context.process(
+            message,
+            build_reply_context_prompt(_replied_text(message), command.args or ""),
+            bot,
+            react_first=False,
+        )
 
     @router.message(Command("search"))
     async def search_command(
@@ -127,7 +142,11 @@ def register_question_commands(router: Router, context: TelegramMessageContext) 
         if message.chat.type == ChatType.PRIVATE:
             if not await context.allowed_here(message):
                 return
-            await context.process(message, message.text, bot)
+            await context.process(
+                message,
+                build_reply_context_prompt(_replied_text(message), message.text),
+                bot,
+            )
             return
         if not await context.allowed_here(message):
             return
@@ -145,4 +164,9 @@ def register_question_commands(router: Router, context: TelegramMessageContext) 
         if re.fullmatch(r"(?:/menu(?:@\w+)?|menu)", prompt, re.IGNORECASE):
             await send_menu(message, bot, context, react_first=False)
             return
-        await context.process(message, prompt, bot, react_first=False)
+        await context.process(
+            message,
+            build_reply_context_prompt(_replied_text(message), prompt),
+            bot,
+            react_first=False,
+        )

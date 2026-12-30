@@ -16,6 +16,7 @@ class TestBuildMenu(unittest.TestCase):
         for expected in (
             "<b>1. Chat dan tanya jawab</b>",
             "<code>/search kata kunci</code>",
+            "Balas pesan lain lalu mention saya",
             "<code>/transcribe</code>",
             "<code>/rekap</code>",
             "<code>/deletedata</code>",

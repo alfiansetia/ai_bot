@@ -3,6 +3,26 @@
 import html
 import re
 
+MAX_REPLIED_TEXT_CHARS = 2000
+
+
+def build_reply_context_prompt(replied_text: str | None, prompt: str) -> str:
+    """Sertakan isi pesan yang dibalas sebagai konteks khusus pada pertanyaan.
+
+    Tanpa pesan balasan, prompt dikembalikan apa adanya. Bila pengguna hanya
+    membalas/mention tanpa pertanyaan, beri instruksi default agar pesan itu
+    dijelaskan.
+    """
+    quoted = (replied_text or "").strip()
+    if not quoted:
+        return prompt
+    effective = prompt.strip() or "Jelaskan pesan yang saya balas ini."
+    return (
+        "Pesan yang dibalas:\n"
+        f'"""{quoted[:MAX_REPLIED_TEXT_CHARS]}"""\n\n'
+        f"Pertanyaan saya: {effective}"
+    )
+
 
 def format_ai_response(text: str) -> str:
     """Render common Markdown emphasis as Telegram HTML without trusting raw HTML."""
