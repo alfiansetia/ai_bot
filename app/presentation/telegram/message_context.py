@@ -1,24 +1,47 @@
-"""Konteks pesan Telegram: pembangunan IncomingQuestion dan gerbang akses chat.
+"""Konteks pesan Telegram: pembangunan IncomingQuestion, gerbang akses chat,
+pengarsipan pesan grup, pemrosesan pertanyaan, dan transkripsi voice.
 
-Dipisahkan dari closure router agar aturan akses dapat diuji
+Dipisahkan dari closure router agar alur pemrosesan pesan dapat diuji
 tanpa menjalankan handler Telegram.
 """
 
+import html
+import io
+import logging
+import random
+
+from aiogram import Bot
 from aiogram.enums import ChatType
-from aiogram.types import Message
+from aiogram.types import Message, ReactionTypeEmoji
 
 from app.application.ports import ChatAccessRepository
+from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.respond_to_message import RespondToMessage
+from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.domain.models import IncomingQuestion, TelegramUserProfile
+from app.presentation.telegram.formatting import format_ai_response
+
+logger = logging.getLogger(__name__)
+ACK_REACTIONS = ("👀", "🤔", "👍", "✅", "😄", "❤️", "🫡")
 
 
 class TelegramMessageContext:
     def __init__(
         self,
+        *,
+        respond_to_message: RespondToMessage,
+        archive_message: ArchiveGroupMessage,
+        transcribe_voice: TranscribeVoiceMessage,
         chat_access: ChatAccessRepository,
         admin_ids: set[int],
+        max_voice_bytes: int,
     ) -> None:
+        self.respond_to_message = respond_to_message
+        self.archive_message = archive_message
+        self.transcribe_voice = transcribe_voice
         self.chat_access = chat_access
         self.admin_ids = admin_ids
+        self.max_voice_bytes = max_voice_bytes
 
     def make_question(
         self,
@@ -62,3 +85,122 @@ class TelegramMessageContext:
                 message.chat.id, message.chat.title
             )
         return False
+
+    async def acknowledge(self, message: Message, bot: Bot) -> None:
+        emoji = random.choice(ACK_REACTIONS)
+        try:
+            await bot.set_message_reaction(
+                chat_id=message.chat.id,
+                message_id=message.message_id,
+                reaction=[ReactionTypeEmoji(emoji=emoji)],
+            )
+            return
+        except Exception as error:
+            if emoji == "👍":
+                logger.warning(
+                    "Telegram menolak reaction 👍 untuk message_id=%s (%s)",
+                    message.message_id,
+                    type(error).__name__,
+                )
+                return
+            logger.info(
+                "Reaction %s tidak tersedia untuk message_id=%s (%s); coba 👍",
+                emoji,
+                message.message_id,
+                type(error).__name__,
+            )
+        try:
+            await bot.set_message_reaction(
+                chat_id=message.chat.id,
+                message_id=message.message_id,
+                reaction=[ReactionTypeEmoji(emoji="👍")],
+            )
+        except Exception as error:
+            logger.warning(
+                "Telegram menolak reaction untuk message_id=%s (%s)",
+                message.message_id,
+                type(error).__name__,
+            )
+
+    async def archive_group_message(
+        self,
+        message: Message,
+        content: str | None = None,
+    ) -> None:
+        if (
+            message.chat.type == ChatType.PRIVATE
+            or message.from_user is None
+            or message.from_user.is_bot
+            or not (content or message.text)
+        ):
+            return
+        question = self.make_question(message, content or message.text or "")
+        if question is None:
+            return
+        try:
+            await self.archive_message.execute(question)
+        except Exception:
+            logger.exception("Gagal mengarsipkan pesan grup")
+
+    async def process(
+        self,
+        message: Message,
+        prompt: str,
+        bot: Bot,
+        force_web_search: bool = False,
+        react_first: bool = True,
+    ) -> None:
+        question = self.make_question(message, prompt, force_web_search)
+        if question is None:
+            return
+        try:
+            if not await self.allowed_here(message):
+                return
+            if react_first:
+                await self.acknowledge(message, bot)
+            answer = await self.respond_to_message.execute(question)
+            await message.reply(
+                format_ai_response(answer.text),
+                parse_mode="HTML",
+            )
+        except Exception:
+            logger.exception("Gagal memproses pesan Telegram")
+            try:
+                await message.reply(
+                    "Maaf, ada kendala saat memproses pesan. Coba lagi sebentar.",
+                )
+            except Exception:
+                logger.exception("Gagal mengirim pesan error ke Telegram")
+
+    async def transcribe_and_respond(
+        self,
+        message: Message,
+        voice_message: Message,
+        bot: Bot,
+    ) -> None:
+        voice = voice_message.voice
+        if voice is None:
+            await message.reply("Pesan yang dipilih bukan voice note.")
+            return
+        if voice.file_size is not None and voice.file_size > self.max_voice_bytes:
+            await message.reply("Voice terlalu besar untuk diproses.")
+            return
+        try:
+            buffer = io.BytesIO()
+            await bot.download(voice.file_id, destination=buffer)
+            audio_data = buffer.getvalue()
+            if len(audio_data) > self.max_voice_bytes:
+                await message.reply("Voice terlalu besar untuk diproses.")
+                return
+            transcript = await self.transcribe_voice.execute(audio_data)
+            await message.reply(
+                f"<b>Transkrip voice:</b>\n{html.escape(transcript[:3500])}",
+                parse_mode="HTML",
+            )
+            await self.archive_group_message(voice_message, transcript)
+            await self.process(message, transcript, bot, react_first=False)
+        except Exception:
+            logger.exception("Gagal mengunduh atau mentranskrip voice Telegram")
+            await message.reply(
+                "Maaf, voice tidak berhasil diproses. Coba kirim ulang atau gunakan teks.",
+            )

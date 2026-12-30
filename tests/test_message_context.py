@@ -13,44 +13,130 @@ HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 if HAS_AIOGRAM:
     from aiogram.enums import ChatType
 
-    from app.presentation.telegram.message_context import TelegramMessageContext
+    from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+    from app.application.use_cases.respond_to_message import RespondToMessage
+    from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
+    from app.presentation.telegram.message_context import (
+        ACK_REACTIONS,
+        TelegramMessageContext,
+    )
 else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     ChatType = None  # type: ignore[assignment]
     TelegramMessageContext = None  # type: ignore[assignment]
+    ACK_REACTIONS = ()  # type: ignore[assignment]
+    ArchiveGroupMessage = None  # type: ignore[assignment]
+    RespondToMessage = None  # type: ignore[assignment]
+    TranscribeVoiceMessage = None  # type: ignore[assignment]
 
-from tests.fakes import FakeChatAccessRepository
+from app.domain.models import AICompletion
+from tests.fakes import (
+    FakeAIResponder,
+    FakeAudioTranscriber,
+    FakeChatAccessRepository,
+    FakeConversationRepository,
+    FakeUserPreferencesRepository,
+)
 
 ADMIN_ID = 999
 
 
-def make_message(
+class FakeMessage:
+    """Message palsu dengan reply yang direkam; tidak ada jaringan."""
+
+    def __init__(
+        self,
+        *,
+        chat_type,
+        chat_id: int = 111,
+        user_id: int | None = 111,
+        thread_id: int | None = None,
+        title: str | None = None,
+        text: str | None = "halo",
+        voice=None,
+        is_bot: bool = False,
+    ) -> None:
+        self.chat = SimpleNamespace(id=chat_id, type=chat_type, title=title)
+        self.from_user = None
+        if user_id is not None:
+            self.from_user = SimpleNamespace(
+                id=user_id,
+                username="penguji",
+                first_name="Penguji",
+                last_name="Hebat",
+                language_code="id",
+                is_bot=is_bot,
+            )
+        self.message_thread_id = thread_id
+        self.message_id = 55
+        self.text = text
+        self.voice = voice
+        self.replies: list[tuple[str, dict[str, object]]] = []
+
+    async def reply(self, text: str, **kwargs: object) -> "FakeMessage":
+        self.replies.append((text, kwargs))
+        return self
+
+
+def make_message(**kwargs: object) -> FakeMessage:
+    return FakeMessage(**kwargs)  # type: ignore[arg-type]
+
+
+def make_context(
+    chat_access: FakeChatAccessRepository | None = None,
     *,
-    chat_type,
-    chat_id: int = 111,
-    user_id: int | None = 111,
-    thread_id: int | None = None,
-    title: str | None = None,
-):
-    from_user = None
-    if user_id is not None:
-        from_user = SimpleNamespace(
-            id=user_id,
-            username="penguji",
-            first_name="Penguji",
-            last_name="Hebat",
-            language_code="id",
-        )
-    return SimpleNamespace(
-        chat=SimpleNamespace(id=chat_id, type=chat_type, title=title),
-        from_user=from_user,
-        message_thread_id=thread_id,
-        message_id=55,
-        text="halo",
+    conversations: FakeConversationRepository | None = None,
+    ai_responder=None,
+    transcriber: FakeAudioTranscriber | None = None,
+    max_voice_bytes: int = 20 * 1024 * 1024,
+) -> "TelegramMessageContext":
+    conversations = conversations or FakeConversationRepository()
+    return TelegramMessageContext(
+        respond_to_message=RespondToMessage(
+            conversations,
+            ai_responder or FakeAIResponder(),
+            FakeUserPreferencesRepository(),
+            context_limit=10,
+        ),
+        archive_message=ArchiveGroupMessage(conversations),
+        transcribe_voice=TranscribeVoiceMessage(transcriber or FakeAudioTranscriber()),
+        chat_access=chat_access or FakeChatAccessRepository(),
+        admin_ids={ADMIN_ID},
+        max_voice_bytes=max_voice_bytes,
     )
 
 
-def make_context(chat_access: FakeChatAccessRepository) -> "TelegramMessageContext":
-    return TelegramMessageContext(chat_access=chat_access, admin_ids={ADMIN_ID})
+class FakeBot:
+    """Bot palsu: reaction/download direkam, tidak ada panggilan jaringan."""
+
+    def __init__(
+        self,
+        *,
+        reaction_error: Exception | None = None,
+        download_data: bytes = b"ogg-data",
+        download_error: Exception | None = None,
+    ) -> None:
+        self._reaction_error = reaction_error
+        self._download_data = download_data
+        self._download_error = download_error
+        self.reaction_calls: list[dict[str, object]] = []
+        self.download_calls: list[tuple[str, object]] = []
+
+    async def set_message_reaction(self, **kwargs: object) -> None:
+        self.reaction_calls.append(kwargs)
+        if self._reaction_error is not None:
+            raise self._reaction_error
+
+    async def download(self, file_id: str, destination=None) -> None:
+        self.download_calls.append((file_id, destination))
+        if self._download_error is not None:
+            raise self._download_error
+        if destination is not None:
+            destination.write(self._download_data)
+
+
+class RaisingResponder:
+    async def complete(self, messages, tools, persona=None, is_admin=False, web_search=False):
+        raise RuntimeError("provider sibuk")
 
 
 @unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
@@ -176,6 +262,223 @@ class TestAllowedHere(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(await context.allowed_here(message))
         self.assertEqual(chat_access.observed_groups, [])
+
+
+@unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
+class TestAcknowledge(unittest.IsolatedAsyncioTestCase):
+    async def test_success_sends_single_reaction(self) -> None:
+        context = make_context()
+        bot = FakeBot()
+        message = make_message(chat_type=ChatType.PRIVATE)
+
+        await context.acknowledge(message, bot)
+
+        self.assertEqual(len(bot.reaction_calls), 1)
+        call = bot.reaction_calls[0]
+        self.assertEqual(call["chat_id"], 111)
+        self.assertEqual(call["message_id"], 55)
+        self.assertIn(call["reaction"][0].emoji, ACK_REACTIONS)
+
+    async def test_rejected_reaction_does_not_raise(self) -> None:
+        context = make_context()
+        bot = FakeBot(reaction_error=RuntimeError("reaction ditolak"))
+        message = make_message(chat_type=ChatType.PRIVATE)
+
+        await context.acknowledge(message, bot)
+
+        self.assertGreaterEqual(len(bot.reaction_calls), 1)
+
+
+@unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
+class TestProcess(unittest.IsolatedAsyncioTestCase):
+    async def test_allowed_private_replies_with_formatted_answer(self) -> None:
+        conversations = FakeConversationRepository()
+        ai = FakeAIResponder([AICompletion(text="**halo**", tool_calls=[])])
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        context = make_context(
+            chat_access, conversations=conversations, ai_responder=ai
+        )
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+        bot = FakeBot()
+
+        await context.process(message, "apa kabar?", bot)
+
+        self.assertEqual(len(bot.reaction_calls), 1)
+        self.assertEqual(message.replies, [("<b>halo</b>", {"parse_mode": "HTML"})])
+        # Jawaban mentah yang disimpan ke repository.
+        self.assertEqual(conversations.saved_assistant, [(42, "**halo**")])
+
+    async def test_denied_private_sends_nothing(self) -> None:
+        ai = FakeAIResponder()
+        context = make_context(ai_responder=ai)
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=333, user_id=333)
+        bot = FakeBot()
+
+        await context.process(message, "apa kabar?", bot)
+
+        self.assertEqual(message.replies, [])
+        self.assertEqual(bot.reaction_calls, [])
+        self.assertEqual(ai.calls, [])
+
+    async def test_empty_prompt_sends_nothing(self) -> None:
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        context = make_context(chat_access)
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+
+        await context.process(message, "   ", FakeBot())
+
+        self.assertEqual(message.replies, [])
+
+    async def test_ai_failure_replies_with_error_message(self) -> None:
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        context = make_context(chat_access, ai_responder=RaisingResponder())
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+
+        await context.process(message, "apa kabar?", FakeBot())
+
+        self.assertEqual(
+            message.replies,
+            [("Maaf, ada kendala saat memproses pesan. Coba lagi sebentar.", {})],
+        )
+
+    async def test_react_first_false_skips_reaction(self) -> None:
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        context = make_context(chat_access)
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+        bot = FakeBot()
+
+        await context.process(message, "apa kabar?", bot, react_first=False)
+
+        self.assertEqual(bot.reaction_calls, [])
+        self.assertEqual(len(message.replies), 1)
+
+
+@unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
+class TestArchiveGroupMessageFromContext(unittest.IsolatedAsyncioTestCase):
+    async def test_group_text_is_archived(self) -> None:
+        conversations = FakeConversationRepository()
+        context = make_context(conversations=conversations)
+        message = make_message(
+            chat_type=ChatType.GROUP, chat_id=-100, user_id=333, text="pesan grup"
+        )
+
+        await context.archive_group_message(message)
+
+        self.assertEqual(len(conversations.saved_group_messages), 1)
+        saved = conversations.saved_group_messages[0]
+        self.assertEqual(saved.text, "pesan grup")
+        self.assertEqual(saved.chat_id, -100)
+
+    async def test_private_message_is_not_archived(self) -> None:
+        conversations = FakeConversationRepository()
+        context = make_context(conversations=conversations)
+        message = make_message(chat_type=ChatType.PRIVATE)
+
+        await context.archive_group_message(message)
+
+        self.assertEqual(conversations.saved_group_messages, [])
+
+    async def test_bot_user_message_is_not_archived(self) -> None:
+        conversations = FakeConversationRepository()
+        context = make_context(conversations=conversations)
+        message = make_message(
+            chat_type=ChatType.GROUP, chat_id=-100, user_id=333, is_bot=True
+        )
+
+        await context.archive_group_message(message)
+
+        self.assertEqual(conversations.saved_group_messages, [])
+
+    async def test_content_override_is_archived(self) -> None:
+        conversations = FakeConversationRepository()
+        context = make_context(conversations=conversations)
+        message = make_message(
+            chat_type=ChatType.GROUP, chat_id=-100, user_id=333, text=None
+        )
+
+        await context.archive_group_message(message, "transkrip voice")
+
+        self.assertEqual(len(conversations.saved_group_messages), 1)
+        self.assertEqual(conversations.saved_group_messages[0].text, "transkrip voice")
+
+
+@unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
+class TestTranscribeAndRespond(unittest.IsolatedAsyncioTestCase):
+    def make_private_setup(self, **context_kwargs: object):
+        chat_access = FakeChatAccessRepository(allowed_private_ids={222})
+        transcriber = FakeAudioTranscriber("halo dari voice")
+        context = make_context(
+            chat_access, transcriber=transcriber, **context_kwargs
+        )
+        message = make_message(chat_type=ChatType.PRIVATE, chat_id=222, user_id=222)
+        return context, transcriber, message
+
+    def make_voice_message(self, *, file_size: int | None = 10) -> FakeMessage:
+        return make_message(
+            chat_type=ChatType.PRIVATE,
+            chat_id=222,
+            user_id=222,
+            voice=SimpleNamespace(file_id="fid-1", file_size=file_size),
+        )
+
+    async def test_private_voice_is_transcribed_and_answered(self) -> None:
+        context, transcriber, message = self.make_private_setup()
+        bot = FakeBot(download_data=b"ogg-data")
+
+        await context.transcribe_and_respond(message, self.make_voice_message(), bot)
+
+        self.assertEqual(bot.download_calls[0][0], "fid-1")
+        self.assertEqual(transcriber.calls[0]["audio_data"], b"ogg-data")
+        self.assertEqual(
+            message.replies,
+            [
+                ("<b>Transkrip voice:</b>\nhalo dari voice", {"parse_mode": "HTML"}),
+                ("jawaban default", {"parse_mode": "HTML"}),
+            ],
+        )
+
+    async def test_non_voice_message_is_rejected(self) -> None:
+        context, transcriber, message = self.make_private_setup()
+        voice_message = make_message(
+            chat_type=ChatType.PRIVATE, chat_id=222, user_id=222, voice=None
+        )
+
+        await context.transcribe_and_respond(message, voice_message, FakeBot())
+
+        self.assertEqual(
+            message.replies, [("Pesan yang dipilih bukan voice note.", {})]
+        )
+        self.assertEqual(transcriber.calls, [])
+
+    async def test_oversized_voice_is_rejected_before_download(self) -> None:
+        context, transcriber, message = self.make_private_setup(max_voice_bytes=10)
+        bot = FakeBot()
+
+        await context.transcribe_and_respond(
+            message, self.make_voice_message(file_size=999), bot
+        )
+
+        self.assertEqual(message.replies, [("Voice terlalu besar untuk diproses.", {})])
+        self.assertEqual(bot.download_calls, [])
+        self.assertEqual(transcriber.calls, [])
+
+    async def test_download_failure_replies_with_error(self) -> None:
+        context, transcriber, message = self.make_private_setup()
+        bot = FakeBot(download_error=RuntimeError("gagal unduh"))
+
+        await context.transcribe_and_respond(message, self.make_voice_message(), bot)
+
+        self.assertEqual(
+            message.replies,
+            [
+                (
+                    "Maaf, voice tidak berhasil diproses. "
+                    "Coba kirim ulang atau gunakan teks.",
+                    {},
+                )
+            ],
+        )
+        self.assertEqual(transcriber.calls, [])
 
 
 if __name__ == "__main__":
