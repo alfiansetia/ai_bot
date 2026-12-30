@@ -167,6 +167,30 @@ docker compose ps
 docker compose logs -f ai-bot
 ```
 
+#### Live log
+
+Lihat log berjalan secara langsung (streaming) dari container bot:
+
+```bash
+docker compose logs -f ai-bot
+```
+
+Kombinasi yang berguna:
+
+```bash
+# 500 baris terakhir lalu lanjut streaming, dengan timestamp Docker
+docker compose logs -f --tail=500 -t ai-bot
+
+# Hanya log 1 jam terakhir, lanjut streaming
+docker compose logs -f --since=1h ai-bot
+
+# Streaming lalu saring baris metrik AI / error di shell (Linux/macOS)
+docker compose logs -f ai-bot | grep ai_request
+docker compose logs -f ai-bot | grep -E "ai_response|ERROR|Gagal"
+```
+
+Hentikan streaming dengan `Ctrl+C` (container tetap berjalan). Level detail log mengikuti `LOG_LEVEL` di `.env` (default `INFO`); ubah bila perlu mendiagnosis, lalu recreate container dengan `docker compose up -d`.
+
 Jika hanya perlu restart proses tanpa perubahan konfigurasi/image:
 
 ```bash
