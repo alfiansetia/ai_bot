@@ -226,6 +226,12 @@ class MySQLChatRepository:
                 "WHERE sent_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
             ),
             (
+                "reminders",
+                "DELETE FROM reminders "
+                "WHERE status IN ('done', 'cancelled') "
+                "AND updated_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
+            ),
+            (
                 "conversations",
                 "DELETE c FROM conversations AS c "
                 "LEFT JOIN messages AS m ON m.conversation_id = c.id "
@@ -261,6 +267,10 @@ class MySQLChatRepository:
             (
                 "messages",
                 "DELETE FROM messages WHERE telegram_user_id = %s",
+            ),
+            (
+                "reminders",
+                "DELETE FROM reminders WHERE owner_user_id = %s",
             ),
             (
                 "user_preferences",

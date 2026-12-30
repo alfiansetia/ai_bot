@@ -1,6 +1,8 @@
-"""Teks menu bot yang ditampilkan oleh command /start dan /menu."""
+"""Teks menu bot: hub singkat + teks per bagian (keyboard di menu_keyboards)."""
 
 import html
+
+MENU_SECTIONS = ("chat", "search", "rekap", "voice", "akses")
 
 
 def build_menu(
@@ -12,59 +14,72 @@ def build_menu(
     welcome = (
         welcome_prefix
         + f"Halo, <b>{html.escape(display_name)}</b>! "
-        "Bot AI sudah aktif. Berikut kemampuan yang tersedia:\n\n"
+        "Bot AI sudah aktif. Pilih tombol di bawah atau tetap pakai command "
+        "seperti biasa.\n\n"
         if include_welcome
         else ""
     )
     return welcome + (
         "<b>Menu — kemampuan bot</b>\n\n"
-        "<b>1. Chat dan tanya jawab</b>\n"
-        "• Private: user yang sudah diizinkan bisa mengirim pesan teks langsung.\n"
-        "• Grup: semua anggota bisa mention <code>@NamaBot pertanyaan</code> untuk "
-        "pertanyaan umum. Non-admin memakai guardrail tambahan.\n"
-        "• Semua anggota grup aktif bisa memakai <code>/ask pertanyaan</code>; "
-        "non-superadmin tetap memakai guardrail.\n"
-        "• Balas pesan lain lalu mention saya soal pesan itu, misalnya "
-        "<code>@NamaBot jelaskan ini</code> sebagai balasan.\n\n"
-        "<b>2. Cari informasi terbaru di web</b>\n"
-        "• Gunakan <code>/search kata kunci</code> di chat yang sudah diizinkan.\n"
-        "• Pertanyaan yang menyebut berita/info “terbaru”, “hari ini”, atau “sekarang” "
-        "akan memicu pencarian otomatis.\n"
-        "• Jawaban menyertakan sumber jika tersedia.\n\n"
-        "<b>3. Rekap chat grup (admin)</b>\n"
-        "• <code>/rekap</code> — rekap pesan grup tercatat sehari terakhir; "
-        "tambah jumlah hari, misalnya <code>/rekap 7 hari</code>.\n"
-        "• Mention saya dan minta rekap, misalnya "
-        "<code>@NamaBot rekap obrolan saya dan ABC selama 7 hari terakhir</code>.\n"
-        "• Pencarian hanya untuk grup asal; maksimal 90 hari dan 100 pesan.\n\n"
-        "<b>4. Transkrip voice</b>\n"
-        "• Private: kirim voice note langsung untuk ditranskrip dan dijawab.\n"
-        "• Grup: balas voice note dengan <code>/transcribe</code>.\n"
-        "• Teks transkrip ditampilkan; audio diproses sementara di memori.\n\n"
-        "<b>5. Persona pribadi</b>\n"
-        "• <code>/persona</code> — lihat persona saat ini.\n"
-        "• <code>/persona gaya yang diinginkan</code> — atur gaya jawaban pribadi.\n"
-        "• <code>/persona reset</code> — hapus persona dan kembali ke default.\n\n"
-        "<b>6. Kontrol akses chat (admin)</b>\n"
-        "• <code>/chats</code> — daftar grup yang terdeteksi dan private yang diizinkan.\n"
-        "• <code>/users</code> — daftar user yang tercatat (superadmin, private).\n"
-        "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
-        "• <code>/allowchat</code> / <code>/denychat</code> — atur grup ini; "
-        "di private sertakan ID atau <code>@username</code>.\n\n"
-        "Grup baru nonaktif sampai admin menjalankan <code>/allowchat</code> di sana.\n\n"
-        "<b>Command yang tersedia</b>\n"
-        "• <code>/menu</code> — tampilkan menu ini.\n"
-        "• <code>/start</code> — mulai bot dan tampilkan menu.\n"
-        "• <code>/ask pertanyaan</code> — tanya di chat yang sudah diizinkan.\n"
-        "• <code>/search kata kunci</code> — cari web di chat yang sudah diizinkan.\n"
-        "• <code>/transcribe</code> — balas voice note di grup untuk transkripsi.\n"
-        "• <code>/rekap [hari]</code> — rekap obrolan grup tercatat (admin bot).\n"
-        "• <code>/deletedata</code> — (admin bot) hapus data milikmu dari bot.\n"
-        "• <code>/persona</code>, <code>/persona gaya</code>, "
-        "<code>/persona reset</code> — kelola persona sendiri.\n\n"
-        "• <code>/chats</code>, <code>/users</code>, <code>/chatid</code>, "
-        "<code>/allowchat [chat_id]</code>, <code>/denychat [chat_id]</code> "
-        "— kontrol akses chat (admin; target bisa ID atau @username).\n\n"
-        "Di private, superadmin selalu diizinkan; user lain perlu didaftarkan dengan "
-        "<code>/allowchat</code> oleh superadmin."
+        "💬 Tanya jawab AI di private dan grup\n"
+        "🔍 Cari info terbaru di web dengan <code>/search</code>\n"
+        "📅 Pengingat dengan <code>/remind 30m &lt;teks&gt;</code> atau tombol Reminder\n"
+        "🎭 Gaya jawabanmu dengan <code>/persona</code>\n"
+        "🎤 Transkrip voice note dengan <code>/transcribe</code>\n\n"
+        "Semua command lama tetap bisa dipakai persis seperti sebelumnya."
     )
+
+
+def build_section_text(section: str) -> str | None:
+    """Teks satu bagian menu generik; None bila bagian tidak dikenal.
+
+    Bagian persona/reminder tidak lewat sini karena panelnya butuh data
+    per user dan ditangani modulnya masing-masing.
+    """
+    sections = {
+        "chat": (
+            "<b>💬 Chat dan tanya jawab</b>\n\n"
+            "• Private: kirim pesan teks langsung untuk bertanya.\n"
+            "• Grup: mention <code>@NamaBot pertanyaan</code> atau pakai "
+            "<code>/ask pertanyaan</code>; non-superadmin memakai guardrail.\n"
+            "• Balas pesan lain lalu mention saya soal pesan itu, misalnya "
+            "<code>@NamaBot jelaskan ini</code> sebagai balasan.\n"
+            "• Voice note di private langsung ditranskrip dan dijawab; "
+            "di grup balas dengan <code>/transcribe</code>."
+        ),
+        "search": (
+            "<b>🔍 Cari informasi terbaru di web</b>\n\n"
+            "• <code>/search kata kunci</code> di chat yang sudah diizinkan.\n"
+            "• Pertanyaan yang menyebut berita/info “terbaru”, “hari ini”, "
+            "atau “sekarang” memicu pencarian otomatis.\n"
+            "• Jawaban menyertakan sumber jika tersedia."
+        ),
+        "rekap": (
+            "<b>📋 Rekap chat grup (admin bot)</b>\n\n"
+            "• <code>/rekap</code> — rekap sehari terakhir; "
+            "<code>/rekap 7 hari</code> untuk rentang lain.\n"
+            "• Mention saya dan minta rekap, misalnya "
+            "<code>@NamaBot rekap obrolan selama 7 hari terakhir</code>.\n"
+            "• Hanya untuk grup asal tempat command dipanggil; "
+            "maksimal 90 hari dan 100 pesan."
+        ),
+        "voice": (
+            "<b>🎤 Transkrip voice</b>\n\n"
+            "• Private: kirim voice note langsung untuk ditranskrip dan dijawab.\n"
+            "• Grup: balas voice note dengan <code>/transcribe</code>.\n"
+            "• Teks transkrip ditampilkan; audio diproses sementara di memori, "
+            "tidak disimpan ke disk."
+        ),
+        "akses": (
+            "<b>👥 Kontrol akses chat (admin bot)</b>\n\n"
+            "• <code>/chats</code> — daftar grup yang terdeteksi dan private yang diizinkan.\n"
+            "• <code>/users</code> — daftar user yang tercatat (superadmin, private), "
+            "dengan tombol grant/cabut akses.\n"
+            "• <code>/chatid</code> — tampilkan ID chat saat ini.\n"
+            "• <code>/allowchat</code> / <code>/denychat</code> — aktifkan/nonaktifkan "
+            "grup ini; di private sertakan ID atau <code>@username</code>.\n"
+            "• <code>/deletedata</code> — hapus data milikmu sendiri.\n\n"
+            "Grup baru nonaktif sampai admin menjalankan <code>/allowchat</code> di sana."
+        ),
+    }
+    return sections.get(section)

@@ -10,9 +10,15 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from app.domain.models import AICompletion, IncomingQuestion, TelegramUserProfile
+from app.domain.models import (
+    AICompletion,
+    IncomingQuestion,
+    Reminder,
+    TelegramUserProfile,
+)
 
 
 def make_user(user_id: int = 111) -> TelegramUserProfile:
@@ -263,6 +269,79 @@ class FakeConversationRepository:
         if self._search_error is not None:
             raise self._search_error
         return [dict(item) for item in self._search_results]
+
+
+class FakeReminderRepository:
+    """Menggantikan ReminderRepository dengan list in-memory."""
+
+    def __init__(self) -> None:
+        self.reminders: list[Reminder] = []
+        self._next_id = 1
+
+    async def create(
+        self, *, owner_id: int, chat_id: int, thread_id: int, title: str, due_at: datetime
+    ) -> Reminder:
+        reminder = Reminder(
+            id=self._next_id,
+            owner_user_id=owner_id,
+            chat_id=chat_id,
+            thread_id=thread_id,
+            title=title,
+            due_at=due_at,
+        )
+        self._next_id += 1
+        self.reminders.append(reminder)
+        return reminder
+
+    async def list_active(
+        self, *, owner_id: int, chat_id: int, thread_id: int, limit: int, offset: int
+    ) -> tuple[list[Reminder], int]:
+        active = [
+            item
+            for item in self.reminders
+            if item.owner_user_id == owner_id
+            and item.chat_id == chat_id
+            and item.thread_id == thread_id
+            and item.status in ("pending", "sent")
+        ]
+        active.sort(key=lambda item: (item.due_at, item.id))
+        return active[offset : offset + limit], len(active)
+
+    async def get(self, reminder_id: int) -> Reminder | None:
+        return next((item for item in self.reminders if item.id == reminder_id), None)
+
+    async def _update(
+        self, reminder_id: int, owner_id: int, **changes: object
+    ) -> bool:
+        for index, item in enumerate(self.reminders):
+            if item.id != reminder_id or item.owner_user_id != owner_id:
+                return False
+            if item.status not in ("pending", "sent"):
+                return False
+            self.reminders[index] = replace(item, **changes)  # type: ignore[arg-type]
+            return True
+        return False
+
+    async def set_status(self, reminder_id: int, owner_id: int, status: str) -> bool:
+        return await self._update(reminder_id, owner_id, status=status)
+
+    async def snooze(self, reminder_id: int, owner_id: int, due_at: datetime) -> bool:
+        return await self._update(
+            reminder_id, owner_id, status="pending", due_at=due_at, sent_at=None
+        )
+
+    async def claim_due(self, now: datetime, limit: int) -> list[Reminder]:
+        due = [
+            item
+            for item in self.reminders
+            if item.status == "pending" and item.due_at <= now
+        ]
+        due.sort(key=lambda item: (item.due_at, item.id))
+        claimed = due[:limit]
+        for item in claimed:
+            index = self.reminders.index(item)
+            self.reminders[index] = replace(item, status="sent", sent_at=now)
+        return claimed
 
 
 class FakeAIResponder:

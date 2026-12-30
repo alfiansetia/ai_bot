@@ -13,6 +13,10 @@ from fastapi import FastAPI, HTTPException, Request
 from app.config import settings
 from app.container import ApplicationContainer
 from app.presentation.telegram.handlers import create_router
+from app.presentation.telegram.reminder_commands import (
+    build_fired_keyboard,
+    build_fired_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +32,36 @@ async def _retention_loop(container: ApplicationContainer) -> None:
         except Exception:
             logger.exception("Pembersihan retensi data gagal")
         await asyncio.sleep(settings.retention_cleanup_interval_hours * 3600)
+
+
+async def _reminder_loop(container: ApplicationContainer, bot: Bot) -> None:
+    assert container.manage_reminders is not None
+    manage_reminders = container.manage_reminders
+    while True:
+        try:
+            due = await manage_reminders.claim_due(limit=20)
+            for reminder in due:
+                try:
+                    await bot.send_message(
+                        reminder.chat_id,
+                        build_fired_text(manage_reminders, reminder),
+                        message_thread_id=reminder.thread_id or None,
+                        reply_markup=build_fired_keyboard(reminder.id),
+                        parse_mode="HTML",
+                    )
+                except Exception:
+                    # Klaim sudah berstatus sent; gagal kirim (bot diblokir/
+                    # chat hilang) tidak diulang tiap polling agar tidak spam.
+                    logger.warning(
+                        "Gagal mengirim pengingat id=%s ke chat=%s",
+                        reminder.id,
+                        reminder.chat_id,
+                    )
+            if due:
+                logger.info("Pengingat terkirim: %s", len(due))
+        except Exception:
+            logger.exception("Loop pengingat gagal")
+        await asyncio.sleep(settings.reminder_poll_seconds)
 
 
 @asynccontextmanager
@@ -54,6 +88,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.cleanup_expired_data is not None
         assert container.delete_user_data is not None
         assert container.recap_group_chat is not None
+        assert container.manage_reminders is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
@@ -63,6 +98,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 container.chat_access,
                 container.delete_user_data,
                 container.recap_group_chat,
+                container.manage_reminders,
             )
         )
         webhook_url = f"{settings.webhook_base_url.rstrip('/')}{settings.webhook_path}"
@@ -78,11 +114,15 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.webhook_update_tracker = container.webhook_update_tracker
         logger.info("Telegram webhook registered at %s", settings.webhook_path)
         retention_task = asyncio.create_task(_retention_loop(container))
+        reminder_task = asyncio.create_task(_reminder_loop(container, bot))
         try:
             yield
         finally:
             retention_task.cancel()
-            await asyncio.gather(retention_task, return_exceptions=True)
+            reminder_task.cancel()
+            await asyncio.gather(
+                retention_task, reminder_task, return_exceptions=True
+            )
     finally:
         await container.close()
         await bot.session.close()
@@ -127,6 +167,7 @@ async def readiness_check(request: Request) -> dict[str, object]:
                 await cursor.execute(
                     "SELECT telegram_chat_id FROM bot_chat_access LIMIT 0"
                 )
+                await cursor.execute("SELECT id FROM reminders LIMIT 0")
     except Exception as error:
         logger.warning("Required database schema is missing: %s", type(error).__name__)
         raise HTTPException(

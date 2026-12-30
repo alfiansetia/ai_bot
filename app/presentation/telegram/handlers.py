@@ -6,6 +6,7 @@ from app.application.ports import ChatAccessRepository
 from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.delete_user_data import DeleteUserData
+from app.application.use_cases.manage_reminders import ManageReminders
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.recap_group_chat import RecapGroupChat
 from app.application.use_cases.respond_to_message import RespondToMessage
@@ -16,6 +17,7 @@ from app.presentation.telegram.message_context import TelegramMessageContext
 from app.presentation.telegram.misc_commands import register_misc_commands
 from app.presentation.telegram.persona_commands import register_persona_commands
 from app.presentation.telegram.question_commands import register_question_commands
+from app.presentation.telegram.reminder_commands import register_reminder_commands
 
 
 def create_router(
@@ -26,6 +28,7 @@ def create_router(
     chat_access: ChatAccessRepository,
     delete_user_data: DeleteUserData,
     recap_group_chat: RecapGroupChat,
+    manage_reminders: ManageReminders,
 ) -> Router:
     router = Router()
 
@@ -43,12 +46,14 @@ def create_router(
             settings.rate_limit_window_seconds,
         ),
         recap_group_chat=recap_group_chat,
+        manage_reminders=manage_reminders,
     )
 
     # Urutan penting: handler pesan biasa (catch-all) diregistrasi terakhir.
     register_access_commands(router, context)
     register_misc_commands(router, context)
     register_persona_commands(router, context)
+    register_reminder_commands(router, context)
     register_question_commands(router, context)
 
     return router

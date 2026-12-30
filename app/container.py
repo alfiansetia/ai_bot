@@ -5,11 +5,13 @@ import aiomysql
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.cleanup_expired_data import CleanupExpiredData
 from app.application.use_cases.delete_user_data import DeleteUserData
+from app.application.use_cases.manage_reminders import ManageReminders
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.recap_group_chat import RecapGroupChat
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.config import settings
+from app.domain.timezones import resolve_timezone
 from app.infrastructure.ai.file_prompt_repository import FilePromptRepository
 from app.infrastructure.ai.openai_audio_transcriber import OpenAIAudioTranscriber
 from app.infrastructure.ai.openai_compatible_responder import OpenAICompatibleResponder
@@ -17,6 +19,9 @@ from app.infrastructure.persistence.mysql_chat_access_repository import (
     MySQLChatAccessRepository,
 )
 from app.infrastructure.persistence.mysql_chat_repository import MySQLChatRepository
+from app.infrastructure.persistence.mysql_reminder_repository import (
+    MySQLReminderRepository,
+)
 from app.infrastructure.persistence.mysql_user_preferences_repository import (
     MySQLUserPreferencesRepository,
 )
@@ -37,6 +42,7 @@ class ApplicationContainer:
         self.cleanup_expired_data: CleanupExpiredData | None = None
         self.delete_user_data: DeleteUserData | None = None
         self.recap_group_chat: RecapGroupChat | None = None
+        self.manage_reminders: ManageReminders | None = None
         self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
         self.chat_access: MySQLChatAccessRepository | None = None
 
@@ -80,6 +86,10 @@ class ApplicationContainer:
         )
         self.transcribe_voice_message = TranscribeVoiceMessage(self.audio_transcriber)
         self.manage_user_persona = ManageUserPersona(user_preferences)
+        self.manage_reminders = ManageReminders(
+            MySQLReminderRepository(self.pool),
+            resolve_timezone(settings.reminder_timezone),
+        )
 
     async def close(self) -> None:
         if self.ai_responder is not None:

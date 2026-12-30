@@ -1,8 +1,8 @@
-"""Test build_menu (fungsi murni; tidak mengirim apa pun ke Telegram)."""
+"""Test build_menu/build_section_text (fungsi murni; tidak mengirim apa pun)."""
 
 import unittest
 
-from app.presentation.telegram.menu import build_menu
+from app.presentation.telegram.menu import build_menu, build_section_text
 
 
 class TestBuildMenu(unittest.TestCase):
@@ -14,20 +14,23 @@ class TestBuildMenu(unittest.TestCase):
     def test_menu_lists_main_features_and_commands(self) -> None:
         menu = build_menu("Penguji")
         for expected in (
-            "<b>1. Chat dan tanya jawab</b>",
-            "<code>/search kata kunci</code>",
-            "Balas pesan lain lalu mention saya",
+            "Pengingat",
+            "<code>/remind 30m &lt;teks&gt;</code>",
+            "<code>/search</code>",
             "<code>/transcribe</code>",
-            "<code>/rekap</code>",
-            "<code>/deletedata</code>",
-            "admin bot",
             "<code>/persona</code>",
-            "<code>/allowchat</code>",
-            "Grup baru nonaktif sampai admin menjalankan",
-            "maksimal 90 hari dan 100 pesan",
+            "tombol",
+            "command lama tetap bisa dipakai",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, menu)
+
+    def test_section_texts_keep_feature_details(self) -> None:
+        self.assertIn("<code>/search kata kunci</code>", build_section_text("search") or "")
+        self.assertIn("maksimal 90 hari dan 100 pesan", build_section_text("rekap") or "")
+        self.assertIn("<code>/allowchat</code>", build_section_text("akses") or "")
+        self.assertIn("Grup baru nonaktif", build_section_text("akses") or "")
+        self.assertIsNone(build_section_text("bukan-bagian"))
 
     def test_welcome_prefix_and_escaped_name_prepended(self) -> None:
         menu = build_menu(

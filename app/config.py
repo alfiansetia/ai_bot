@@ -2,6 +2,8 @@ import re
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.domain.timezones import resolve_timezone
+
 
 class Settings(BaseSettings):
     telegram_bot_token: str = ""
@@ -33,6 +35,9 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: float = 60.0
     data_retention_days: int = 365
     retention_cleanup_interval_hours: float = 24.0
+    # Zona waktu penafsiran jam pengingat (disimpan sebagai UTC di DB).
+    reminder_timezone: str = "Asia/Jakarta"
+    reminder_poll_seconds: float = 30.0
     log_level: str = "INFO"
     request_timeout_seconds: float = 60.0
     max_voice_bytes: int = 20 * 1024 * 1024
@@ -72,6 +77,12 @@ class Settings(BaseSettings):
             errors.append("DATA_RETENTION_DAYS minimal 1")
         if self.retention_cleanup_interval_hours <= 0:
             errors.append("RETENTION_CLEANUP_INTERVAL_HOURS harus lebih besar dari 0")
+        if self.reminder_poll_seconds <= 0:
+            errors.append("REMINDER_POLL_SECONDS harus lebih besar dari 0")
+        try:
+            resolve_timezone(self.reminder_timezone)
+        except ValueError as error:
+            errors.append(f"REMINDER_TIMEZONE tidak valid: {error}")
         try:
             _ = self.allowed_admin_ids
         except ValueError as error:

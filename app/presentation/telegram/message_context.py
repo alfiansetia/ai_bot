@@ -18,12 +18,14 @@ from app.application.ports import ChatAccessRepository
 from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.delete_user_data import DeleteUserData
+from app.application.use_cases.manage_reminders import ManageReminders
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.recap_group_chat import RecapGroupChat
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
 from app.domain.models import IncomingQuestion, TelegramUserProfile
 from app.presentation.telegram.formatting import format_ai_response
+from app.presentation.telegram.pending_input import PendingInputStore
 
 logger = logging.getLogger(__name__)
 ACK_REACTIONS = ("👀", "🤔", "👍", "✅", "😄", "❤️", "🫡")
@@ -43,6 +45,7 @@ class TelegramMessageContext:
         max_voice_bytes: int,
         rate_limiter: SlidingWindowRateLimiter | None = None,
         recap_group_chat: RecapGroupChat | None = None,
+        manage_reminders: ManageReminders | None = None,
     ) -> None:
         self.respond_to_message = respond_to_message
         self.archive_message = archive_message
@@ -54,6 +57,9 @@ class TelegramMessageContext:
         self.max_voice_bytes = max_voice_bytes
         self.rate_limiter = rate_limiter
         self.recap_group_chat = recap_group_chat
+        self.manage_reminders = manage_reminders
+        # Satu store untuk semua wizard ForceReply (persona + reminder).
+        self.pending_inputs = PendingInputStore()
 
     def make_question(
         self,

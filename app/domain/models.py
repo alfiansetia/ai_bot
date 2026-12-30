@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,27 @@ class IncomingQuestion:
 class Answer:
     conversation_id: int
     text: str
+
+
+@dataclass(frozen=True)
+class Reminder:
+    """Pengingat satu kali. ``due_at``/``sent_at`` selalu aware UTC;
+
+    tampilan ke user dikonversi use case ke zona waktu bot.
+    Status: pending -> sent (sudah dikirim) -> done/cancelled.
+    Snooze mengembalikan sent/pending menjadi pending dengan due baru.
+    """
+
+    id: int
+    owner_user_id: int
+    chat_id: int
+    thread_id: int
+    title: str
+    due_at: datetime
+    status: str = "pending"
+    sent_at: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True)

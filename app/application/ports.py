@@ -1,6 +1,12 @@
+from datetime import datetime
 from typing import Protocol
 
-from app.domain.models import AICompletion, IncomingQuestion, TelegramUserProfile
+from app.domain.models import (
+    AICompletion,
+    IncomingQuestion,
+    Reminder,
+    TelegramUserProfile,
+)
 
 
 class ConversationRepository(Protocol):
@@ -89,6 +95,24 @@ class ChatAccessRepository(Protocol):
     async def list_users(
         self, limit: int = 8, offset: int = 0
     ) -> tuple[list[dict[str, object]], int]: ...
+
+
+class ReminderRepository(Protocol):
+    async def create(
+        self, *, owner_id: int, chat_id: int, thread_id: int, title: str, due_at: datetime
+    ) -> Reminder: ...
+
+    async def list_active(
+        self, *, owner_id: int, chat_id: int, thread_id: int, limit: int, offset: int
+    ) -> tuple[list[Reminder], int]: ...
+
+    async def get(self, reminder_id: int) -> Reminder | None: ...
+
+    async def set_status(self, reminder_id: int, owner_id: int, status: str) -> bool: ...
+
+    async def snooze(self, reminder_id: int, owner_id: int, due_at: datetime) -> bool: ...
+
+    async def claim_due(self, now: datetime, limit: int) -> list[Reminder]: ...
 
 
 class AudioTranscriber(Protocol):

@@ -7,12 +7,14 @@ Dilewati bila aiogram belum terpasang.
 
 import importlib.util
 import unittest
+from datetime import timezone
 
 HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 
 if HAS_AIOGRAM:
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
     from app.application.use_cases.delete_user_data import DeleteUserData
+    from app.application.use_cases.manage_reminders import ManageReminders
     from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.recap_group_chat import RecapGroupChat
     from app.application.use_cases.respond_to_message import RespondToMessage
@@ -29,6 +31,7 @@ from tests.fakes import (
     FakeAudioTranscriber,
     FakeChatAccessRepository,
     FakeConversationRepository,
+    FakeReminderRepository,
     FakeUserPreferencesRepository,
 )
 
@@ -48,6 +51,7 @@ class TestCreateRouterSmoke(unittest.TestCase):
             FakeChatAccessRepository(),
             DeleteUserData(conversations),
             RecapGroupChat(conversations, FakeAIResponder()),
+            ManageReminders(FakeReminderRepository(), timezone.utc),
         )
 
         self.assertEqual(

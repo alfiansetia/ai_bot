@@ -4,6 +4,7 @@ from aiogram import Bot
 from aiogram.types import Message
 
 from app.presentation.telegram.menu import build_menu
+from app.presentation.telegram.menu_keyboards import build_menu_keyboard
 from app.presentation.telegram.message_context import TelegramMessageContext
 
 
@@ -19,6 +20,9 @@ async def send_menu(
     if react_first:
         await context.acknowledge(message, bot)
     display_name = message.from_user.full_name if message.from_user else "teman"
+    is_admin = bool(
+        message.from_user and message.from_user.id in context.admin_ids
+    )
     menu = build_menu(
         display_name,
         include_welcome=include_welcome,
@@ -26,5 +30,6 @@ async def send_menu(
     )
     await message.reply(
         menu,
+        reply_markup=build_menu_keyboard(is_admin=is_admin),
         parse_mode="HTML",
     )
