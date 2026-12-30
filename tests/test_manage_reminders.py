@@ -123,6 +123,92 @@ class TestManageReminders(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(repo.reminders[0].sent_at)
 
+    async def test_daily_recurring_from_command(self) -> None:
+        manage, _repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap hari jam 12:00 makan siang", now=NOW_UTC,
+        )
+        self.assertEqual(reminder.due_at, datetime(2026, 12, 30, 5, 0, tzinfo=timezone.utc))
+        self.assertEqual(reminder.title, "makan siang")
+        assert reminder.recurrence is not None
+        self.assertEqual(reminder.recurrence.kind, "daily")
+        self.assertEqual(reminder.recurrence.local_time, "12:00")
+
+    async def test_tiap_jam_clock_is_daily(self) -> None:
+        manage, _repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap jam 12 makan", now=NOW_UTC,
+        )
+        self.assertEqual(reminder.due_at, datetime(2026, 12, 30, 5, 0, tzinfo=timezone.utc))
+        assert reminder.recurrence is not None
+        self.assertEqual(reminder.recurrence.kind, "daily")
+
+    async def test_weekly_recurring_next_matching_day(self) -> None:
+        # 30 Des 2026 adalah Rabu; Senin+Jumat berikutnya adalah Jumat 1 Jan 2027.
+        manage, _repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap senin jumat 09:00 briefing", now=NOW_UTC,
+        )
+        self.assertEqual(reminder.due_at, datetime(2027, 1, 1, 2, 0, tzinfo=timezone.utc))
+        assert reminder.recurrence is not None
+        self.assertEqual(reminder.recurrence.kind, "weekly")
+        self.assertEqual(reminder.recurrence.weekdays, (0, 4))
+
+    async def test_interval_recurring_from_command(self) -> None:
+        manage, _repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap 30 menit minum air", now=NOW_UTC,
+        )
+        self.assertEqual(reminder.due_at, NOW_UTC + timedelta(minutes=30))
+        assert reminder.recurrence is not None
+        self.assertEqual(reminder.recurrence.kind, "interval")
+        self.assertEqual(reminder.recurrence.interval_minutes, 30)
+
+    async def test_complete_daily_recurring_advances_without_snooze_drift(self) -> None:
+        manage, repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap hari jam 12:00 makan siang", now=NOW_UTC,
+        )
+        due = reminder.due_at
+        # Snooze membuat due_at bergeser +10 menit; penyelesaian setelahnya
+        # tetap menjadwalkan besok pukul 12:00 tepat, bukan 12:10.
+        self.assertTrue(await manage.snooze(reminder.id, owner_id=111, now=due))
+        completed_at = due + timedelta(minutes=15)
+        self.assertTrue(
+            await manage.complete(reminder.id, owner_id=111, now=completed_at)
+        )
+        stored = repo.reminders[0]
+        self.assertEqual(stored.status, "pending")
+        self.assertEqual(stored.due_at, due + timedelta(days=1))
+
+    async def test_complete_interval_recurring_advances(self) -> None:
+        manage, repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap 30 menit minum air", now=NOW_UTC,
+        )
+        due = reminder.due_at
+        self.assertTrue(
+            await manage.complete(reminder.id, owner_id=111, now=due)
+        )
+        stored = repo.reminders[0]
+        self.assertEqual(stored.status, "pending")
+        self.assertEqual(stored.due_at, due + timedelta(minutes=30))
+
+    async def test_cancel_recurring_stops_series(self) -> None:
+        manage, repo = self.make_manage()
+        reminder = await manage.create_from_command(
+            owner_id=111, chat_id=111, thread_id=0,
+            args="tiap hari jam 12:00 makan siang", now=NOW_UTC,
+        )
+        self.assertTrue(await manage.cancel(reminder.id, owner_id=111))
+        self.assertEqual(repo.reminders[0].status, "cancelled")
+
     async def test_far_future_rejected(self) -> None:
         manage, _repo = self.make_manage()
         with self.assertRaises(ValueError):

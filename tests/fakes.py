@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from app.domain.models import (
     AICompletion,
     IncomingQuestion,
+    Recurrence,
     Reminder,
     TelegramUserProfile,
 )
@@ -279,7 +280,14 @@ class FakeReminderRepository:
         self._next_id = 1
 
     async def create(
-        self, *, owner_id: int, chat_id: int, thread_id: int, title: str, due_at: datetime
+        self,
+        *,
+        owner_id: int,
+        chat_id: int,
+        thread_id: int,
+        title: str,
+        due_at: datetime,
+        recurrence: Recurrence | None = None,
     ) -> Reminder:
         reminder = Reminder(
             id=self._next_id,
@@ -288,6 +296,7 @@ class FakeReminderRepository:
             thread_id=thread_id,
             title=title,
             due_at=due_at,
+            recurrence=recurrence,
         )
         self._next_id += 1
         self.reminders.append(reminder)
@@ -328,6 +337,13 @@ class FakeReminderRepository:
     async def snooze(self, reminder_id: int, owner_id: int, due_at: datetime) -> bool:
         return await self._update(
             reminder_id, owner_id, status="pending", due_at=due_at, sent_at=None
+        )
+
+    async def reschedule(
+        self, reminder_id: int, owner_id: int, next_due_at: datetime
+    ) -> bool:
+        return await self._update(
+            reminder_id, owner_id, status="pending", due_at=next_due_at, sent_at=None
         )
 
     async def claim_due(self, now: datetime, limit: int) -> list[Reminder]:

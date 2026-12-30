@@ -3,11 +3,12 @@ from datetime import datetime, timezone
 
 import aiomysql
 
-from app.domain.models import Reminder
+from app.domain.models import Recurrence, Reminder
 
 _REMINDER_COLUMNS = (
     "id, owner_user_id, telegram_chat_id, thread_id, title, due_at, "
-    "status, sent_at, created_at, updated_at"
+    "status, sent_at, created_at, updated_at, "
+    "recurrence_type, recurrence_days, recurrence_time, interval_minutes"
 )
 
 
@@ -16,6 +17,25 @@ def _aware(value: object) -> datetime | None:
         return None
     assert isinstance(value, datetime)
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _to_recurrence(row: dict[str, object]) -> Recurrence | None:
+    kind = row.get("recurrence_type")
+    if not kind:
+        return None
+    days_raw = str(row.get("recurrence_days") or "")
+    weekdays = tuple(
+        int(part) for part in days_raw.split(",") if part.strip().isdigit()
+    )
+    time_value = row.get("recurrence_time")
+    local_time = str(time_value)[:5] if time_value is not None else None
+    interval = row.get("interval_minutes")
+    return Recurrence(
+        kind=str(kind),
+        weekdays=weekdays,
+        interval_minutes=int(interval) if interval is not None else None,
+        local_time=local_time,
+    )
 
 
 def _to_reminder(row: dict[str, object]) -> Reminder:
@@ -32,6 +52,7 @@ def _to_reminder(row: dict[str, object]) -> Reminder:
         sent_at=_aware(row["sent_at"]),
         created_at=_aware(row["created_at"]),
         updated_at=_aware(row["updated_at"]),
+        recurrence=_to_recurrence(row),
     )
 
 
@@ -45,7 +66,14 @@ class MySQLReminderRepository:
         self.pool = pool
 
     async def create(
-        self, *, owner_id: int, chat_id: int, thread_id: int, title: str, due_at: datetime
+        self,
+        *,
+        owner_id: int,
+        chat_id: int,
+        thread_id: int,
+        title: str,
+        due_at: datetime,
+        recurrence: Recurrence | None = None,
     ) -> Reminder:
         async with self.pool.acquire() as connection:
             async with connection.cursor(aiomysql.DictCursor) as cursor:
@@ -65,10 +93,24 @@ class MySQLReminderRepository:
                     await cursor.execute(
                         """
                         INSERT INTO reminders
-                            (owner_user_id, telegram_chat_id, thread_id, title, due_at)
-                        VALUES (%s, %s, %s, %s, %s)
+                            (owner_user_id, telegram_chat_id, thread_id, title, due_at,
+                             recurrence_type, recurrence_days, recurrence_time,
+                             interval_minutes)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
-                        (owner_id, chat_id, thread_id, title, _naive_utc(due_at)),
+                        (
+                            owner_id,
+                            chat_id,
+                            thread_id,
+                            title,
+                            _naive_utc(due_at),
+                            recurrence.kind if recurrence else None,
+                            ",".join(str(day) for day in recurrence.weekdays)
+                            if recurrence and recurrence.weekdays
+                            else None,
+                            recurrence.local_time if recurrence else None,
+                            recurrence.interval_minutes if recurrence else None,
+                        ),
                     )
                     reminder_id = int(cursor.lastrowid)
                     await connection.commit()
@@ -139,6 +181,21 @@ class MySQLReminderRepository:
                       AND status IN ('pending', 'sent')
                     """,
                     (_naive_utc(due_at), reminder_id, owner_id),
+                )
+                return cursor.rowcount == 1
+
+    async def reschedule(
+        self, reminder_id: int, owner_id: int, next_due_at: datetime
+    ) -> bool:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    UPDATE reminders SET status = 'pending', due_at = %s, sent_at = NULL
+                    WHERE id = %s AND owner_user_id = %s
+                      AND status IN ('pending', 'sent')
+                    """,
+                    (_naive_utc(next_due_at), reminder_id, owner_id),
                 )
                 return cursor.rowcount == 1
 

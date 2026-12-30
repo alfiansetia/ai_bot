@@ -30,6 +30,23 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class Recurrence:
+    """Pola pengulangan pengingat.
+
+    kind: ``daily`` | ``weekly`` | ``interval``.
+    ``weekdays`` untuk weekly memakai nomor ``date.weekday()`` (Senin=0).
+    ``local_time`` ("HH:MM") adalah waktu wall-clock kemunculan untuk
+    daily/weekly di zona waktu bot; disimpan agar snooze tidak menggeser
+    jadwal. ``interval_minutes`` untuk interval.
+    """
+
+    kind: str
+    weekdays: tuple[int, ...] = ()
+    interval_minutes: int | None = None
+    local_time: str | None = None
+
+
+@dataclass(frozen=True)
 class Reminder:
     """Pengingat satu kali. ``due_at``/``sent_at`` selalu aware UTC;
 
@@ -48,6 +65,7 @@ class Reminder:
     sent_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    recurrence: Recurrence | None = None
 
 
 @dataclass(frozen=True)

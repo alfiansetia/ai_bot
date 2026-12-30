@@ -4,6 +4,7 @@ import aiomysql
 
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.cleanup_expired_data import CleanupExpiredData
+from app.application.use_cases.compose_reminder_message import ComposeReminderMessage
 from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_reminders import ManageReminders
 from app.application.use_cases.manage_user_persona import ManageUserPersona
@@ -43,6 +44,7 @@ class ApplicationContainer:
         self.delete_user_data: DeleteUserData | None = None
         self.recap_group_chat: RecapGroupChat | None = None
         self.manage_reminders: ManageReminders | None = None
+        self.compose_reminder_message: ComposeReminderMessage | None = None
         self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
         self.chat_access: MySQLChatAccessRepository | None = None
 
@@ -62,6 +64,7 @@ class ApplicationContainer:
         prompts = FilePromptRepository(
             prompt_path=prompt_dir / "system.md",
             non_admin_policy_path=prompt_dir / "non_admin.md",
+            reminder_prompt_path=prompt_dir / "reminder.md",
         )
         self.ai_responder = OpenAICompatibleResponder(prompts)
         self.audio_transcriber = OpenAIAudioTranscriber()
@@ -89,6 +92,12 @@ class ApplicationContainer:
         self.manage_reminders = ManageReminders(
             MySQLReminderRepository(self.pool),
             resolve_timezone(settings.reminder_timezone),
+        )
+        self.compose_reminder_message = ComposeReminderMessage(
+            self.ai_responder,
+            user_preferences,
+            self.manage_reminders,
+            prompts.load_reminder_prompt(),
         )
 
     async def close(self) -> None:

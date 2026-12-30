@@ -47,6 +47,9 @@ async def render_reminders_page(
         for reminder in reminders:
             title = html.escape(reminder.title[:80])
             suffix = " • sudah dikirim, belum ditindaklanjuti" if reminder.status == "sent" else ""
+            recurrence_label = manage_reminders.format_recurrence(reminder)
+            if recurrence_label:
+                suffix += f" • berulang {html.escape(recurrence_label)}"
             lines.append(
                 f"\n• <b>{title}</b>\n"
                 f"  {html.escape(manage_reminders.format_due(reminder))}{suffix}"

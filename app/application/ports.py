@@ -4,6 +4,7 @@ from typing import Protocol
 from app.domain.models import (
     AICompletion,
     IncomingQuestion,
+    Recurrence,
     Reminder,
     TelegramUserProfile,
 )
@@ -64,6 +65,8 @@ class PromptRepository(Protocol):
 
     def load_non_admin_policy(self) -> str: ...
 
+    def load_reminder_prompt(self) -> str: ...
+
 
 class UserPreferencesRepository(Protocol):
     async def get_persona(self, user_id: int) -> str | None: ...
@@ -99,7 +102,14 @@ class ChatAccessRepository(Protocol):
 
 class ReminderRepository(Protocol):
     async def create(
-        self, *, owner_id: int, chat_id: int, thread_id: int, title: str, due_at: datetime
+        self,
+        *,
+        owner_id: int,
+        chat_id: int,
+        thread_id: int,
+        title: str,
+        due_at: datetime,
+        recurrence: Recurrence | None = None,
     ) -> Reminder: ...
 
     async def list_active(
@@ -111,6 +121,10 @@ class ReminderRepository(Protocol):
     async def set_status(self, reminder_id: int, owner_id: int, status: str) -> bool: ...
 
     async def snooze(self, reminder_id: int, owner_id: int, due_at: datetime) -> bool: ...
+
+    async def reschedule(
+        self, reminder_id: int, owner_id: int, next_due_at: datetime
+    ) -> bool: ...
 
     async def claim_due(self, now: datetime, limit: int) -> list[Reminder]: ...
 

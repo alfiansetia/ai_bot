@@ -2,6 +2,7 @@
 
 import html
 import logging
+from dataclasses import asdict
 from datetime import datetime
 
 from aiogram import Bot, F, Router
@@ -18,9 +19,9 @@ from app.application.use_cases.manage_reminders import (
     PAGE_SIZE,
     USAGE,
     ManageReminders,
-    parse_due_prefix,
+    parse_reminder_expression,
 )
-from app.domain.models import Reminder
+from app.domain.models import Recurrence, Reminder
 from app.presentation.telegram.callbacks import safe_edit
 from app.presentation.telegram.message_context import TelegramMessageContext
 from app.presentation.telegram.pending_input import PendingInputFilter
@@ -35,7 +36,9 @@ DUE_KIND = "reminder_due"
 TITLE_KIND = "reminder_title"
 
 
-def build_fired_keyboard(reminder_id: int) -> InlineKeyboardMarkup:
+def build_fired_keyboard(
+    reminder_id: int, *, recurring: bool = False
+) -> InlineKeyboardMarkup:
     """Tombol pada pesan pengingat yang dikirim scheduler."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -47,7 +50,8 @@ def build_fired_keyboard(reminder_id: int) -> InlineKeyboardMarkup:
                     text="⏰ Tunda 10m", callback_data=f"reminder:snooze:{reminder_id}:-1"
                 ),
                 InlineKeyboardButton(
-                    text="🗑️ Batal", callback_data=f"reminder:cancel:{reminder_id}:-1"
+                    text="🗑️ Berhenti" if recurring else "🗑️ Batal",
+                    callback_data=f"reminder:cancel:{reminder_id}:-1",
                 ),
             ]
         ]
@@ -55,8 +59,9 @@ def build_fired_keyboard(reminder_id: int) -> InlineKeyboardMarkup:
 
 
 def build_fired_text(manage_reminders: ManageReminders, reminder: Reminder) -> str:
+    """Template cadangan bila AI tidak tersedia/gagal menyusun pesan."""
     return (
-        f'<a href="tg://user?id={reminder.owner_user_id}">⏰ Pengingat</a>\n'
+        f'<a href="tg://user?id={reminder.owner_user_id}">⏰ Saatnya</a> '
         f"<b>{html.escape(reminder.title)}</b>\n"
         f"{html.escape(manage_reminders.format_due(reminder))}"
     )
@@ -81,8 +86,8 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
     async def ask_due(message: Message, user_id: int) -> None:
         sent = await message.reply(
             "📅 Kapan mau diingatkan? Balas pesan ini dengan waktunya, "
-            "misalnya <i>besok 09:00</i>, <i>1 jam lagi</i>, atau "
-            "<i>hari ini 19:00</i>.",
+            "misalnya <i>besok 09:00</i>, <i>tiap hari jam 12:00</i>, atau "
+            "<i>tiap senin jumat 09:00</i>.",
             reply_markup=ForceReply(),
             parse_mode="HTML",
         )
@@ -93,7 +98,12 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
             prompt_message_id=sent.message_id,
         )
 
-    async def ask_title(message: Message, user_id: int, due_at: datetime) -> None:
+    async def ask_title(
+        message: Message,
+        user_id: int,
+        due_at: datetime,
+        recurrence: Recurrence | None = None,
+    ) -> None:
         assert manage_reminders is not None
         sent = await message.reply(
             f"📅 Isi pengingat untuk <b>{html.escape(manage_reminders.format_moment(due_at))}</b>? "
@@ -106,14 +116,21 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
             user_id=user_id,
             kind=TITLE_KIND,
             prompt_message_id=sent.message_id,
-            payload={"due_at": due_at.isoformat()},
+            payload={
+                "due_at": due_at.isoformat(),
+                "recurrence": asdict(recurrence) if recurrence else None,
+            },
         )
 
     async def confirm_created(message: Message, reminder: Reminder) -> None:
         assert manage_reminders is not None
+        recurrence_label = manage_reminders.format_recurrence(reminder)
+        recurrence_line = (
+            f"\n🔁 Berulang {html.escape(recurrence_label)}" if recurrence_label else ""
+        )
         await message.reply(
             f"✅ Pengingat disimpan: <b>{html.escape(reminder.title)}</b>\n"
-            f"🕐 {html.escape(manage_reminders.format_due(reminder))}",
+            f"🕐 {html.escape(manage_reminders.format_due(reminder))}{recurrence_line}",
             reply_markup=confirmation_keyboard(),
             parse_mode="HTML",
         )
@@ -180,7 +197,9 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
         try:
             if pending.kind == DUE_KIND:
                 now_local = manage_reminders.now_utc().astimezone(manage_reminders.tz)
-                due_at, title = parse_due_prefix(message.text, now_local)
+                due_at, title, recurrence = parse_reminder_expression(
+                    message.text, now_local
+                )
                 if title:
                     reminder = await manage_reminders.create(
                         owner_id=user_id,
@@ -188,18 +207,31 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
                         thread_id=thread_id,
                         title=title,
                         due_at=due_at,
+                        recurrence=recurrence,
                     )
                     await confirm_created(message, reminder)
                 else:
-                    await ask_title(message, user_id, due_at)
+                    await ask_title(message, user_id, due_at, recurrence)
             else:
                 due_at = datetime.fromisoformat(str(pending.payload.get("due_at", "")))
+                raw_recurrence = pending.payload.get("recurrence")
+                recurrence = (
+                    Recurrence(
+                        kind=str(raw_recurrence.get("kind", "")),
+                        weekdays=tuple(raw_recurrence.get("weekdays") or ()),
+                        interval_minutes=raw_recurrence.get("interval_minutes"),
+                        local_time=raw_recurrence.get("local_time"),
+                    )
+                    if isinstance(raw_recurrence, dict)
+                    else None
+                )
                 reminder = await manage_reminders.create(
                     owner_id=user_id,
                     chat_id=message.chat.id,
                     thread_id=thread_id,
                     title=message.text,
                     due_at=due_at,
+                    recurrence=recurrence,
                 )
                 await confirm_created(message, reminder)
         except ValueError as error:
@@ -284,6 +316,25 @@ def register_reminder_commands(router: Router, context: TelegramMessageContext) 
                         show_alert=True,
                     )
                     return
+                if existing is not None and existing.recurrence is not None:
+                    if action == "done":
+                        updated = await manage_reminders.get(reminder_id)
+                        next_label = (
+                            manage_reminders.format_due(updated) if updated else ""
+                        )
+                        notice = (
+                            f"Selesai untuk kali ini. Berikutnya {next_label}."
+                            if next_label
+                            else "Selesai untuk kali ini."
+                        )
+                        done_text = (
+                            f"✅ Selesai untuk kali ini — berikutnya {next_label}"
+                            if next_label
+                            else "✅ Selesai untuk kali ini"
+                        )
+                    elif action == "cancel":
+                        notice = "Seri pengingat dibatalkan."
+                        done_text = "🗑️ Seri pengingat dibatalkan"
                 if offset < 0:
                     label = html.escape(existing.title) if existing else ""
                     await safe_edit(query, f"{done_text}: <b>{label}</b>")

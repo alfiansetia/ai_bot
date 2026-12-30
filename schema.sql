@@ -94,6 +94,10 @@ CREATE TABLE IF NOT EXISTS reminders (
     title             VARCHAR(500) NOT NULL,
     due_at            DATETIME NOT NULL,
     status            ENUM('pending', 'sent', 'done', 'cancelled') NOT NULL DEFAULT 'pending',
+    recurrence_type   ENUM('daily', 'weekly', 'interval') NULL,
+    recurrence_days   VARCHAR(20) NULL,
+    recurrence_time   TIME NULL,
+    interval_minutes  INT NULL,
     sent_at           DATETIME NULL,
     created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

@@ -1,4 +1,5 @@
 import asyncio
+import html
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -37,16 +38,31 @@ async def _retention_loop(container: ApplicationContainer) -> None:
 async def _reminder_loop(container: ApplicationContainer, bot: Bot) -> None:
     assert container.manage_reminders is not None
     manage_reminders = container.manage_reminders
+    compose = container.compose_reminder_message
     while True:
         try:
             due = await manage_reminders.claim_due(limit=20)
             for reminder in due:
                 try:
+                    text = build_fired_text(manage_reminders, reminder)
+                    if compose is not None:
+                        try:
+                            # Teks AI adalah teks biasa (bisa berisi <>&);
+                            # escape karena pesan dikirim sebagai HTML.
+                            text = html.escape(await compose.execute(reminder))
+                        except Exception:
+                            logger.warning(
+                                "Gagal menyusun pesan pengingat dengan AI "
+                                "id=%s; pakai teks cadangan",
+                                reminder.id,
+                            )
                     await bot.send_message(
                         reminder.chat_id,
-                        build_fired_text(manage_reminders, reminder),
+                        text,
                         message_thread_id=reminder.thread_id or None,
-                        reply_markup=build_fired_keyboard(reminder.id),
+                        reply_markup=build_fired_keyboard(
+                            reminder.id, recurring=reminder.recurrence is not None
+                        ),
                         parse_mode="HTML",
                     )
                 except Exception:
