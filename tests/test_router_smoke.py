@@ -12,12 +12,14 @@ HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 
 if HAS_AIOGRAM:
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+    from app.application.use_cases.delete_user_data import DeleteUserData
     from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.respond_to_message import RespondToMessage
     from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
     from app.presentation.telegram.handlers import create_router
 else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     create_router = None  # type: ignore[assignment]
+    DeleteUserData = None  # type: ignore[assignment]
 
 from tests.fakes import (
     FakeAIResponder,
@@ -41,12 +43,13 @@ class TestCreateRouterSmoke(unittest.TestCase):
             TranscribeVoiceMessage(FakeAudioTranscriber()),
             ManageUserPersona(preferences),
             FakeChatAccessRepository(),
+            DeleteUserData(conversations),
         )
 
         self.assertEqual(
             set(router.resolve_used_update_types()), {"message", "callback_query"}
         )
-        self.assertGreaterEqual(len(router.message.handlers), 12)
+        self.assertGreaterEqual(len(router.message.handlers), 13)
         self.assertGreaterEqual(len(router.callback_query.handlers), 1)
 
 

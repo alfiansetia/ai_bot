@@ -15,6 +15,7 @@ if HAS_AIOGRAM:
 
     from app.application.rate_limit import SlidingWindowRateLimiter
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+    from app.application.use_cases.delete_user_data import DeleteUserData
     from app.application.use_cases.manage_user_persona import ManageUserPersona
     from app.application.use_cases.respond_to_message import RespondToMessage
     from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
@@ -27,6 +28,7 @@ else:  # pragma: no cover - hanya untuk registrasi skip di bawah
     TelegramMessageContext = None  # type: ignore[assignment]
     ACK_REACTIONS = ()  # type: ignore[assignment]
     ArchiveGroupMessage = None  # type: ignore[assignment]
+    DeleteUserData = None  # type: ignore[assignment]
     SlidingWindowRateLimiter = None  # type: ignore[assignment]
     ManageUserPersona = None  # type: ignore[assignment]
     RespondToMessage = None  # type: ignore[assignment]
@@ -106,6 +108,7 @@ def make_context(
         archive_message=ArchiveGroupMessage(conversations),
         transcribe_voice=TranscribeVoiceMessage(transcriber or FakeAudioTranscriber()),
         manage_persona=ManageUserPersona(preferences),
+        delete_user_data=DeleteUserData(conversations),
         chat_access=chat_access or FakeChatAccessRepository(),
         admin_ids={ADMIN_ID},
         max_voice_bytes=max_voice_bytes,

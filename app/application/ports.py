@@ -26,6 +26,10 @@ class ConversationRepository(Protocol):
     ) -> list[dict[str, object]]: ...
 
 
+class UserDataRepository(Protocol):
+    async def delete_user_data(self, user_id: int) -> dict[str, int]: ...
+
+
 class AIResponder(Protocol):
     async def complete(
         self,

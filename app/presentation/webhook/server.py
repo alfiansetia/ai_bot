@@ -52,6 +52,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         assert container.webhook_update_tracker is not None
         assert container.chat_access is not None
         assert container.cleanup_expired_data is not None
+        assert container.delete_user_data is not None
         dispatcher.include_router(
             create_router(
                 container.respond_to_message,
@@ -59,6 +60,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 container.transcribe_voice_message,
                 container.manage_user_persona,
                 container.chat_access,
+                container.delete_user_data,
             )
         )
         webhook_url = f"{settings.webhook_base_url.rstrip('/')}{settings.webhook_path}"

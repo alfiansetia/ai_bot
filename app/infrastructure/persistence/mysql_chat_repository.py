@@ -159,6 +159,39 @@ class MySQLChatRepository:
                     counts[key] = cursor.rowcount
         return counts
 
+    async def delete_user_data(self, user_id: int) -> dict[str, int]:
+        statements = (
+            (
+                "group_messages",
+                "DELETE FROM group_messages WHERE telegram_user_id = %s",
+            ),
+            (
+                "messages",
+                "DELETE FROM messages WHERE telegram_user_id = %s",
+            ),
+            (
+                "user_preferences",
+                "DELETE FROM user_preferences WHERE telegram_user_id = %s",
+            ),
+            (
+                "users",
+                "DELETE FROM users WHERE telegram_user_id = %s",
+            ),
+        )
+        counts: dict[str, int] = {}
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await connection.begin()
+                try:
+                    for key, statement in statements:
+                        await cursor.execute(statement, (user_id,))
+                        counts[key] = cursor.rowcount
+                    await connection.commit()
+                except Exception:
+                    await connection.rollback()
+                    raise
+        return counts
+
     async def search_chat_history(
         self,
         *,

@@ -17,6 +17,7 @@ from aiogram.types import Message, ReactionTypeEmoji
 from app.application.ports import ChatAccessRepository
 from app.application.rate_limit import SlidingWindowRateLimiter
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
@@ -35,6 +36,7 @@ class TelegramMessageContext:
         archive_message: ArchiveGroupMessage,
         transcribe_voice: TranscribeVoiceMessage,
         manage_persona: ManageUserPersona,
+        delete_user_data: DeleteUserData,
         chat_access: ChatAccessRepository,
         admin_ids: set[int],
         max_voice_bytes: int,
@@ -44,6 +46,7 @@ class TelegramMessageContext:
         self.archive_message = archive_message
         self.transcribe_voice = transcribe_voice
         self.manage_persona = manage_persona
+        self.delete_user_data = delete_user_data
         self.chat_access = chat_access
         self.admin_ids = admin_ids
         self.max_voice_bytes = max_voice_bytes

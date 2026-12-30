@@ -4,6 +4,7 @@ import aiomysql
 
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
 from app.application.use_cases.cleanup_expired_data import CleanupExpiredData
+from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
@@ -33,6 +34,7 @@ class ApplicationContainer:
         self.transcribe_voice_message: TranscribeVoiceMessage | None = None
         self.manage_user_persona: ManageUserPersona | None = None
         self.cleanup_expired_data: CleanupExpiredData | None = None
+        self.delete_user_data: DeleteUserData | None = None
         self.webhook_update_tracker: MySQLWebhookUpdateTracker | None = None
         self.chat_access: MySQLChatAccessRepository | None = None
 
@@ -70,6 +72,7 @@ class ApplicationContainer:
             conversations=chat_repository
         )
         self.cleanup_expired_data = CleanupExpiredData(chat_repository)
+        self.delete_user_data = DeleteUserData(chat_repository)
         self.transcribe_voice_message = TranscribeVoiceMessage(self.audio_transcriber)
         self.manage_user_persona = ManageUserPersona(user_preferences)
 

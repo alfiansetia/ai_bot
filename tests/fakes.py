@@ -78,6 +78,7 @@ class FakeConversationRepository:
             dict(item) for item in stored_conversations or []
         ]
         self.delete_old_calls: list[int] = []
+        self.deleted_user_ids: list[int] = []
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
@@ -123,6 +124,27 @@ class FakeConversationRepository:
             "messages": messages_before - len(self.stored_messages),
             "group_messages": group_before - len(self.stored_group_messages),
             "conversations": conversations_before - len(self.stored_conversations),
+        }
+
+    async def delete_user_data(self, user_id: int) -> dict[str, int]:
+        self.deleted_user_ids.append(user_id)
+        messages_before = len(self.stored_messages)
+        self.stored_messages = [
+            item
+            for item in self.stored_messages
+            if item.get("telegram_user_id") != user_id
+        ]
+        group_before = len(self.stored_group_messages)
+        self.stored_group_messages = [
+            item
+            for item in self.stored_group_messages
+            if item.get("telegram_user_id") != user_id
+        ]
+        return {
+            "group_messages": group_before - len(self.stored_group_messages),
+            "messages": messages_before - len(self.stored_messages),
+            "user_preferences": 0,
+            "users": 0,
         }
 
     async def search_chat_history(

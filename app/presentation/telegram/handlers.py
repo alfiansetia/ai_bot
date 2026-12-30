@@ -4,6 +4,7 @@ from aiogram import Router
 
 from app.application.ports import ChatAccessRepository
 from app.application.use_cases.archive_group_message import ArchiveGroupMessage
+from app.application.use_cases.delete_user_data import DeleteUserData
 from app.application.use_cases.manage_user_persona import ManageUserPersona
 from app.application.use_cases.respond_to_message import RespondToMessage
 from app.application.use_cases.transcribe_voice_message import TranscribeVoiceMessage
@@ -22,6 +23,7 @@ def create_router(
     transcribe_voice: TranscribeVoiceMessage,
     manage_persona: ManageUserPersona,
     chat_access: ChatAccessRepository,
+    delete_user_data: DeleteUserData,
 ) -> Router:
     router = Router()
 
@@ -30,6 +32,7 @@ def create_router(
         archive_message=archive_message,
         transcribe_voice=transcribe_voice,
         manage_persona=manage_persona,
+        delete_user_data=delete_user_data,
         chat_access=chat_access,
         admin_ids=settings.allowed_admin_ids,
         max_voice_bytes=settings.max_voice_bytes,
