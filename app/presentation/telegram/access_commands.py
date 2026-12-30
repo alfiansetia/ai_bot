@@ -3,7 +3,7 @@
 import html
 import logging
 
-from aiogram import Bot, Router
+from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
@@ -70,7 +70,9 @@ def register_access_commands(router: Router, context: TelegramMessageContext) ->
         text, keyboard, _ = await render_users_page(0)
         await message.reply(text, reply_markup=keyboard, parse_mode="HTML")
 
-    @router.callback_query()
+    # Filter wajib: handler ini diregistrasi pertama; tanpa filter ia
+    # menelan semua callback lain (menu/persona/reminder) diam-diam.
+    @router.callback_query(F.data.startswith("users:"))
     async def users_callback(query: CallbackQuery, bot: Bot) -> None:
         data = query.data or ""
         if not data.startswith("users:"):

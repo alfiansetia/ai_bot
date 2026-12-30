@@ -57,7 +57,7 @@ def register_misc_commands(router: Router, context: TelegramMessageContext) -> N
         if not isinstance(query.message, Message):
             await query.answer("Pesan tidak ditemukan.", show_alert=True)
             return
-        if not await context.allowed_here(query.message):
+        if not await context.allowed_for_actor(query.message.chat, query.from_user.id):
             await query.answer("Akses di chat ini belum aktif.", show_alert=True)
             return
         text = build_menu(query.from_user.full_name)
@@ -73,7 +73,7 @@ def register_misc_commands(router: Router, context: TelegramMessageContext) -> N
         if not isinstance(query.message, Message):
             await query.answer("Pesan tidak ditemukan.", show_alert=True)
             return
-        if not await context.allowed_here(query.message):
+        if not await context.allowed_for_actor(query.message.chat, query.from_user.id):
             await query.answer("Akses di chat ini belum aktif.", show_alert=True)
             return
         section = (query.data or "").removeprefix("menu:sec:")

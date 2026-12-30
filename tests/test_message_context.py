@@ -12,6 +12,7 @@ HAS_AIOGRAM = importlib.util.find_spec("aiogram") is not None
 
 if HAS_AIOGRAM:
     from aiogram.enums import ChatType
+    from aiogram.types import Chat
 
     from app.application.rate_limit import SlidingWindowRateLimiter
     from app.application.use_cases.archive_group_message import ArchiveGroupMessage
@@ -26,6 +27,7 @@ if HAS_AIOGRAM:
         TelegramMessageContext,
     )
 else:  # pragma: no cover - hanya untuk registrasi skip di bawah
+    Chat = None  # type: ignore[assignment]
     ChatType = None  # type: ignore[assignment]
     TelegramMessageContext = None  # type: ignore[assignment]
     ACK_REACTIONS = ()  # type: ignore[assignment]
@@ -511,6 +513,43 @@ class TestTranscribeAndRespond(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(transcriber.calls, [])
+
+
+@unittest.skipUnless(HAS_AIOGRAM, "aiogram belum terinstal")
+class TestAllowedForActor(unittest.IsolatedAsyncioTestCase):
+    """Regresi tombol menu: aktor callback adalah penekan, bukan bot."""
+
+    async def test_superadmin_private_without_access_row_is_allowed(self) -> None:
+        # Superadmin selalu boleh di private walau tidak ada baris
+        # bot_chat_access; cek lama (berbasis pesan bot) menolaknya.
+        context = make_context(FakeChatAccessRepository())
+        chat = Chat(id=ADMIN_ID, type=ChatType.PRIVATE)
+
+        self.assertTrue(await context.allowed_for_actor(chat, ADMIN_ID))
+
+    async def test_allowed_and_stranger_private_users(self) -> None:
+        context = make_context(
+            FakeChatAccessRepository(allowed_private_ids={555})
+        )
+
+        self.assertTrue(
+            await context.allowed_for_actor(Chat(id=555, type=ChatType.PRIVATE), 555)
+        )
+        self.assertFalse(
+            await context.allowed_for_actor(Chat(id=123, type=ChatType.PRIVATE), 123)
+        )
+
+    async def test_group_access_follows_group_enablement(self) -> None:
+        context = make_context(
+            FakeChatAccessRepository(allowed_group_ids={-100})
+        )
+
+        self.assertTrue(
+            await context.allowed_for_actor(Chat(id=-100, type=ChatType.GROUP), 123)
+        )
+        self.assertFalse(
+            await context.allowed_for_actor(Chat(id=-200, type=ChatType.GROUP), 123)
+        )
 
 
 if __name__ == "__main__":

@@ -124,7 +124,7 @@ def register_persona_commands(router: Router, context: TelegramMessageContext) -
         if not isinstance(query.message, Message):
             await query.answer("Pesan tidak ditemukan.", show_alert=True)
             return
-        if not await context.allowed_here(query.message):
+        if not await context.allowed_for_actor(query.message.chat, query.from_user.id):
             await query.answer("Akses di chat ini belum aktif.", show_alert=True)
             return
         parts = (query.data or "").split(":")

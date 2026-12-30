@@ -12,7 +12,7 @@ import random
 
 from aiogram import Bot
 from aiogram.enums import ChatType
-from aiogram.types import Message, ReactionTypeEmoji
+from aiogram.types import Chat, Message, ReactionTypeEmoji
 
 from app.application.ports import ChatAccessRepository
 from app.application.rate_limit import SlidingWindowRateLimiter
@@ -102,6 +102,21 @@ class TelegramMessageContext:
             return await self.chat_access.observe_group(
                 message.chat.id, message.chat.title
             )
+        return False
+
+    async def allowed_for_actor(self, chat: Chat, user_id: int) -> bool:
+        """Seperti allowed_here, tapi aktornya penekan tombol callback.
+
+        ``query.message.from_user`` adalah bot itu sendiri, jadi cek
+        berbasis pesan akan salah menilai superadmin (yang tidak selalu
+        punya baris ``bot_chat_access``) sebagai tidak berhak di private.
+        """
+        if chat.type == ChatType.PRIVATE:
+            return user_id in self.admin_ids or await self.chat_access.is_allowed(
+                chat.id, "private"
+            )
+        if chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            return await self.chat_access.observe_group(chat.id, chat.title)
         return False
 
     async def acknowledge(self, message: Message, bot: Bot) -> None:
