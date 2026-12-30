@@ -42,7 +42,11 @@ class MySQLChatAccessRepository:
                     AS observed
                     ON DUPLICATE KEY UPDATE
                         title = observed.title,
-                        is_enabled = IF(granted_by = 0, FALSE, is_enabled)
+                        is_enabled = IF(
+                            bot_chat_access.granted_by = 0,
+                            FALSE,
+                            bot_chat_access.is_enabled
+                        )
                     """,
                     (chat_id, title),
                 )
