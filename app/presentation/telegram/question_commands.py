@@ -155,7 +155,16 @@ def register_question_commands(router: Router, context: TelegramMessageContext) 
             await context.archive_group_message(message)
             return
         pattern = re.compile(rf"@{re.escape(me.username)}\b", re.IGNORECASE)
-        if not pattern.search(message.text):
+        # Reply ke pesan bot langsung diproses tanpa mention; isi pesan
+        # yang dibalas ikut jadi konteks lewat build_reply_context_prompt.
+        replied = message.reply_to_message
+        is_reply_to_bot = (
+            replied is not None
+            and replied.from_user is not None
+            and replied.from_user.id == me.id
+            and not message.from_user.is_bot
+        )
+        if not pattern.search(message.text) and not is_reply_to_bot:
             await context.archive_group_message(message)
             return
         await context.acknowledge(message, bot)
