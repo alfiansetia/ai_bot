@@ -9,7 +9,7 @@ class MySQLChatRepository:
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
-    ) -> tuple[int, list[dict[str, str]]]:
+    ) -> tuple[int, list[dict[str, object]]]:
         user = question.user
         async with self.pool.acquire() as connection:
             async with connection.cursor(aiomysql.DictCursor) as cursor:
@@ -46,7 +46,7 @@ class MySQLChatRepository:
                     conversation_id = cursor.lastrowid
                     await cursor.execute(
                         """
-                        SELECT role, content FROM messages
+                        SELECT id, role, content FROM messages
                         WHERE conversation_id = %s
                         ORDER BY id DESC LIMIT %s
                         """,
@@ -71,7 +71,7 @@ class MySQLChatRepository:
                     await connection.rollback()
                     raise
         history = [
-            {"role": row["role"], "content": row["content"]}
+            {"id": row["id"], "role": row["role"], "content": row["content"]}
             for row in reversed(rows)
         ]
         return conversation_id, history
@@ -85,6 +85,41 @@ class MySQLChatRepository:
                     VALUES (%s, 'assistant', %s)
                     """,
                     (conversation_id, content),
+                )
+
+    async def get_context_summary(
+        self, conversation_id: int
+    ) -> tuple[str | None, int]:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT context_summary, summarized_through_message_id
+                    FROM conversations WHERE id = %s
+                    """,
+                    (conversation_id,),
+                )
+                row = await cursor.fetchone()
+        if row is None:
+            return None, 0
+        return row[0], int(row[1] or 0)
+
+    async def save_context_summary(
+        self, conversation_id: int, summary: str, through_message_id: int
+    ) -> None:
+        async with self.pool.acquire() as connection:
+            async with connection.cursor() as cursor:
+                # Watermark hanya boleh maju agar dua request serentak tidak
+                # saling menimpa ringkasan dengan batch yang lebih lama.
+                await cursor.execute(
+                    """
+                    UPDATE conversations
+                    SET context_summary = %s,
+                        summarized_through_message_id = %s
+                    WHERE id = %s
+                      AND summarized_through_message_id <= %s
+                    """,
+                    (summary, through_message_id, conversation_id, through_message_id),
                 )
 
     async def save_group_message(self, question: IncomingQuestion) -> None:
@@ -171,6 +206,16 @@ class MySQLChatRepository:
     async def delete_messages_older_than(self, retention_days: int) -> dict[str, int]:
         statements = (
             (
+                "context_summaries",
+                "UPDATE conversations AS c "
+                "SET c.context_summary = NULL, "
+                "c.summarized_through_message_id = 0 "
+                "WHERE c.context_summary IS NOT NULL "
+                "AND EXISTS (SELECT 1 FROM messages AS m "
+                "WHERE m.conversation_id = c.id "
+                "AND m.created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY))",
+            ),
+            (
                 "messages",
                 "DELETE FROM messages "
                 "WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL %s DAY)",
@@ -198,6 +243,17 @@ class MySQLChatRepository:
 
     async def delete_user_data(self, user_id: int) -> dict[str, int]:
         statements = (
+            (
+                # Ringkasan konteks diturunkan dari pesan user, jadi ikut
+                # dibersihkan sebelum pesannya dihapus.
+                "conversation_summaries",
+                "UPDATE conversations AS c "
+                "JOIN (SELECT DISTINCT conversation_id FROM messages "
+                "WHERE telegram_user_id = %s) AS affected "
+                "ON affected.conversation_id = c.id "
+                "SET c.context_summary = NULL, "
+                "c.summarized_through_message_id = 0",
+            ),
             (
                 "group_messages",
                 "DELETE FROM group_messages WHERE telegram_user_id = %s",

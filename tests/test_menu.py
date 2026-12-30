@@ -20,6 +20,7 @@ class TestBuildMenu(unittest.TestCase):
             "<code>/transcribe</code>",
             "<code>/rekap</code>",
             "<code>/deletedata</code>",
+            "admin bot",
             "<code>/persona</code>",
             "<code>/allowchat</code>",
             "Grup baru nonaktif sampai admin menjalankan",

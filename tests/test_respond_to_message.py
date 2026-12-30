@@ -122,6 +122,85 @@ class TestResolvePlatformClarification(unittest.TestCase):
 
 
 class TestRespondToMessage(unittest.IsolatedAsyncioTestCase):
+    async def test_old_dropped_messages_are_summarized_and_persisted(self) -> None:
+        old_history = [
+            {"id": index, "role": "user", "content": f"fakta penting {index}"}
+            for index in range(1, 6)
+        ]
+        conversations = FakeConversationRepository(
+            history=[
+                *old_history,
+                {"id": 6, "role": "assistant", "content": "baik"},
+                {"id": 7, "role": "user", "content": "lanjut"},
+            ]
+        )
+        ai = FakeAIResponder(
+            [
+                AICompletion(text="Ringkasan: fakta penting 1 sampai 5.", tool_calls=[]),
+                AICompletion(text="jawaban pertama", tool_calls=[]),
+                AICompletion(text="jawaban kedua", tool_calls=[]),
+            ]
+        )
+        use_case = RespondToMessage(
+            conversations,
+            ai,
+            FakeUserPreferencesRepository(),
+            context_limit=2,
+        )
+
+        await use_case.execute(make_question("pertanyaan pertama"))
+        self.assertEqual(
+            conversations.summary_saves,
+            [(42, "Ringkasan: fakta penting 1 sampai 5.", 5)],
+        )
+
+        await use_case.execute(make_question("pertanyaan kedua"))
+
+        response_messages = ai.calls[2]["messages"]
+        self.assertEqual(response_messages[0]["role"], "user")  # type: ignore[index]
+        self.assertIn(
+            "fakta penting 1 sampai 5",
+            response_messages[0]["content"],  # type: ignore[index]
+        )
+        self.assertEqual(len(conversations.summary_saves), 1)
+
+    async def test_summary_failure_does_not_block_normal_answer(self) -> None:
+        class FailingSummaryResponder(FakeAIResponder):
+            async def complete(
+                self,
+                messages: list[dict[str, object]],
+                tools: list[dict[str, object]],
+                persona: str | None = None,
+                is_admin: bool = False,
+                web_search: bool = False,
+            ) -> AICompletion:
+                if messages[0].get("role") == "system" and "ringkasan" in str(
+                    messages[0].get("content", "")
+                ).casefold():
+                    raise RuntimeError("summary provider down")
+                return await super().complete(messages, tools, persona, is_admin, web_search)
+
+        conversations = FakeConversationRepository(
+            history=[
+                {"id": index, "role": "user", "content": f"pesan lama {index}"}
+                for index in range(1, 7)
+            ]
+        )
+        ai = FailingSummaryResponder(
+            [AICompletion(text="jawaban tetap jalan", tool_calls=[])]
+        )
+        use_case = RespondToMessage(
+            conversations,
+            ai,
+            FakeUserPreferencesRepository(),
+            context_limit=1,
+        )
+
+        answer = await use_case.execute(make_question("pertanyaan baru"))
+
+        self.assertEqual(answer.text, "jawaban tetap jalan")
+        self.assertEqual(conversations.summary_saves, [])
+
     async def test_simple_answer_uses_history_limit_and_saves_reply(self) -> None:
         use_case, conversations, ai, _ = make_use_case(
             history=[
@@ -137,7 +216,7 @@ class TestRespondToMessage(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(answer.conversation_id, 42)
         self.assertEqual(answer.text, "ini jawabannya")
-        self.assertEqual(conversations.context_calls, [(question, 7)])
+        self.assertEqual(conversations.context_calls, [(question, 100)])
         self.assertEqual(conversations.saved_assistant, [(42, "ini jawabannya")])
         self.assertEqual(len(ai.calls), 1)
         self.assertEqual(

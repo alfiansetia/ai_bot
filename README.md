@@ -238,10 +238,13 @@ docker compose down
 - Di private yang sudah diizinkan dan grup yang sudah diaktifkan, semua user dapat memakai `/ask`, `/persona`, dan `/transcribe`. Persona tersimpan per user. Non-superadmin tetap memakai guardrail dan tidak mendapat akses tool rekap chat; superadmin pada `ADMIN_USER_IDS` dapat memakai tool rekap.
 - Di private yang sudah diizinkan, voice note langsung ditranskrip dan dijawab; teks transkrip juga ditampilkan. Di grup, balas voice note dengan `/transcribe`. Audio hanya disimpan sementara di memori, bukan disk.
 - `/menu` menunjukkan fitur. Berita/info yang meminta “terbaru”, “hari ini”, atau “sekarang” memicu web search; jawaban menyertakan sumber bila tersedia. Model web default `gpt-6.3-astra`, bisa diganti dengan `WEB_SEARCH_MODEL`.
-- Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan dan tentukan retensi data.
-- Setiap user dapat menghapus datanya sendiri dengan `/deletedata` (riwayat pesan, arsip pesan grup, persona, dan profil); hak akses chat yang sudah diberikan tidak ikut dicabut.
+- Admin bot dapat menjalankan `/rekap` atau `/rekap 7 hari` di grup untuk membuat rekap on-demand dari maksimal 100 pesan tercatat dalam maksimal 90 hari terakhir. Rekap hanya mengambil arsip dari grup tempat command dipanggil.
+- Balas pesan teks/caption lalu mention bot atau gunakan `/ask` untuk bertanya tentang pesan itu. Teks kutipan dibatasi 2.000 karakter dan dipakai sebagai konteks pertanyaan.
+- Pesan teks grup disimpan untuk rekap. Bot tidak menerima pesan lama sebelum diaktifkan, dan media tidak diarsipkan. Beri tahu anggota grup tentang pengarsipan; retensi default 365 hari.
+- Hanya admin bot dapat menjalankan `/deletedata`; command menghapus data milik admin yang memanggilnya (riwayat pesan, arsip grup, ringkasan konteks, persona, dan profil). Hak akses chat tidak ikut dicabut.
 - Pembersihan retensi berjalan saat startup lalu tiap `RETENTION_CLEANUP_INTERVAL_HOURS` jam: `messages`, `group_messages`, dan conversation kosong yang lebih tua dari `DATA_RETENTION_DAYS` (default 365) dihapus.
 - Permintaan AI dibatasi `RATE_LIMIT_MAX_REQUESTS` per user+chat dalam jendela `RATE_LIMIT_WINDOW_SECONDS` detik (default 20/60), dan konteks percakapan dibatasi `CONTEXT_TOKEN_BUDGET` token (default 8000) selain `CONTEXT_MESSAGE_LIMIT` pesan.
+- Pesan lama yang terpotong dari jendela konteks diringkas secara berkala per chat/topic dan ringkasan disimpan sebagai konteks lanjutan. Ringkasan ikut dihapus bila data asalnya dihapus melalui retensi atau `/deletedata`.
 - Riwayat chat AI dipisah per chat/topic dan dibatasi oleh `CONTEXT_MESSAGE_LIMIT`. Pertanyaan private yang merujuk ke hal sebelumnya juga memicu pencarian kata kunci di riwayat chat private user itu. Tool rekap grup dibatasi ke grup asal, maksimal 90 hari dan 100 pesan per pencarian.
 - Webhook menyimpan `update_id` yang sudah diproses selama 30 hari agar retry Telegram tidak membuat balasan duplikat.
 

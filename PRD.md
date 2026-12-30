@@ -37,9 +37,12 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - Struktur aplikasi mengikuti Clean Architecture dengan use case dan port terpisah dari adapter.
 - Telegram menerima update melalui webhook HTTPS; long polling tidak digunakan.
 - Konfigurasi dan secret hanya berasal dari environment variables.
-- Pengguna dapat menghapus seluruh datanya sendiri dengan `/deletedata`.
+- Admin bot dapat menghapus data miliknya sendiri dengan `/deletedata`.
 - Retensi data: pesan yang lebih tua dari `DATA_RETENTION_DAYS` (default 365 hari) dibersihkan secara berkala; conversation kosong ikut dihapus.
 - Batas laju permintaan AI per user+chat (rate limiting) dan batas token konteks (`CONTEXT_TOKEN_BUDGET`).
+- Rekap grup on-demand dengan `/rekap` untuk admin bot.
+- Pertanyaan dapat merujuk pada pesan yang dibalas di Telegram.
+- Ringkasan persisten per conversation mempertahankan konteks lama ketika riwayat dipangkas.
 - Logging dasar dan penanganan error tanpa membocorkan secret.
 
 ## 5. Di luar ruang lingkup MVP
@@ -67,9 +70,12 @@ Bot Telegram untuk menjawab pertanyaan ketika disebut/di-mention di grup. Bot me
 - **FR-15:** Pesan grup dari non-admin hanya memanggil AI dengan kebijakan guardrail khusus; tool pencarian riwayat dan tool admin tidak tersedia.
 - **FR-16:** Permintaan `/search` dan pertanyaan yang jelas meminta informasi terkini menggunakan web search; respons menyertakan citation/source bila disediakan API.
 - **FR-17:** Update webhook Telegram yang sama tidak boleh diproses ulang; ID update disimpan dengan retensi terbatas.
-- **FR-18:** Pengguna dapat menghapus data miliknya sendiri dengan `/deletedata` (pesan, arsip grup, persona, profil); hak akses chat yang sudah diberikan tidak ikut dicabut.
+- **FR-18:** Hanya admin bot dapat menghapus data miliknya sendiri dengan `/deletedata` (pesan, arsip grup, ringkasan konteks, persona, profil); hak akses chat yang sudah diberikan tidak ikut dicabut.
 - **FR-19:** Pembersihan retensi berkala menghapus `messages`, `group_messages`, dan conversation kosong yang lebih tua dari `DATA_RETENTION_DAYS`.
 - **FR-20:** Permintaan AI dibatasi per user+chat dalam jendela waktu tertentu, dan riwayat konteks dipangkas berdasarkan estimasi token selain jumlah pesan.
+- **FR-21:** Admin bot dapat meminta rekap on-demand pesan grup yang tercatat, terbatas pada grup asal dan maksimal 90 hari.
+- **FR-22:** Pertanyaan yang membalas pesan Telegram menyertakan teks/caption pesan itu sebagai konteks terbatas.
+- **FR-23:** Pesan lama yang dikeluarkan dari jendela konteks dapat diringkas dan disimpan per conversation; ringkasan dihapus ketika pesan asal kedaluwarsa atau data pemiliknya dihapus.
 
 ## 7. Persyaratan nonfungsional
 - Token Telegram dan API key tidak disimpan di source control.
@@ -87,7 +93,7 @@ Gunakan `schema.sql` sebagai schema awal:
 - `group_messages`: pesan teks baru di grup sebagai sumber pencarian/rekap.
 - `processed_webhook_updates`: ID webhook Telegram untuk deduplikasi retry, dibersihkan setelah 30 hari.
 - Voice note diproses sementara di memori; hanya transkripnya yang disimpan sebagai teks.
-- Retensi isi pesan adalah 365 hari secara default (`DATA_RETENTION_DAYS`); penghapusan oleh pengguna dapat dilakukan kapan saja melalui `/deletedata`.
+- Retensi isi pesan adalah 365 hari secara default (`DATA_RETENTION_DAYS`); `/deletedata` tersedia hanya untuk admin bot dan menghapus data milik admin pemanggil.
 
 Schema dikelola dengan migrasi Alembic di folder `migrations/` (`0001_initial` selaras dengan `schema.sql`); workflow deploy menjalankan `alembic upgrade head` otomatis di VPS setiap deploy.
 
@@ -121,4 +127,4 @@ Schema dikelola dengan migrasi Alembic di folder `migrations/` (`0001_initial` s
 - Dengan Privacy Mode aktif, bot hanya memperoleh update yang Telegram izinkan; bot tidak dapat membangun konteks dari obrolan grup yang tidak diterimanya.
 - Pengarsipan pesan grup memerlukan Privacy Mode dimatikan atau bot menjadi admin. Anggota grup perlu diberi tahu; retensi arsip dibatasi 365 hari secara default.
 - Deployment webhook awal diasumsikan satu instance bot; beberapa instance memerlukan desain koordinasi dan deduplikasi update (deduplikasi webhook sudah berbasis database, tetapi rate limiter saat ini in-memory per proses).
-- Retensi isi pesan ditetapkan 365 hari (dapat diubah via `DATA_RETENTION_DAYS`) dan pengguna dapat menghapus datanya sendiri kapan saja; backup database terjadwal belum diterapkan dan menjadi pekerjaan operasional berikutnya bila diperlukan.
+- Retensi isi pesan ditetapkan 365 hari (dapat diubah via `DATA_RETENTION_DAYS`); `/deletedata` hanya tersedia untuk admin bot dan menghapus data milik admin pemanggil. Backup database terjadwal belum diterapkan dan menjadi pekerjaan operasional berikutnya bila diperlukan.

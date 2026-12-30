@@ -15,7 +15,11 @@ class TestCleanupExpiredData(unittest.IsolatedAsyncioTestCase):
     async def test_deletes_only_expired_rows(self) -> None:
         conversations = FakeConversationRepository(
             stored_messages=[
-                {"created_at": days_ago(100), "content": "lama"},
+                {
+                    "conversation_id": 1,
+                    "created_at": days_ago(100),
+                    "content": "lama",
+                },
                 {"created_at": days_ago(1), "content": "baru"},
             ],
             stored_group_messages=[
@@ -27,13 +31,20 @@ class TestCleanupExpiredData(unittest.IsolatedAsyncioTestCase):
                 {"id": 2, "created_at": days_ago(100), "has_messages": True},
                 {"id": 3, "created_at": days_ago(1), "has_messages": False},
             ],
+            context_summaries={1: ("ringkasan lama", 9)},
         )
         use_case = CleanupExpiredData(conversations)
 
         counts = await use_case.execute(30)
 
         self.assertEqual(
-            counts, {"messages": 1, "group_messages": 1, "conversations": 1}
+            counts,
+            {
+                "context_summaries": 1,
+                "messages": 1,
+                "group_messages": 1,
+                "conversations": 1,
+            },
         )
         self.assertEqual(conversations.delete_old_calls, [30])
         self.assertEqual(
@@ -46,6 +57,7 @@ class TestCleanupExpiredData(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [item["id"] for item in conversations.stored_conversations], [2, 3]
         )
+        self.assertEqual(conversations.context_summaries[1], (None, 0))
 
     async def test_non_positive_retention_is_rejected(self) -> None:
         conversations = FakeConversationRepository()

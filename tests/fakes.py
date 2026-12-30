@@ -61,8 +61,12 @@ class FakeConversationRepository:
         stored_messages: Iterable[dict[str, object]] | None = None,
         stored_group_messages: Iterable[dict[str, object]] | None = None,
         stored_conversations: Iterable[dict[str, object]] | None = None,
+        context_summaries: dict[int, tuple[str | None, int]] | None = None,
     ) -> None:
-        self._history = [dict(item) for item in history or []]
+        self._history = [
+            {"id": item.get("id", index + 1), **item}
+            for index, item in enumerate(history or [])
+        ]
         self._search_results = [dict(item) for item in search_results or []]
         self._search_error = search_error
         self.conversation_id = conversation_id
@@ -80,6 +84,10 @@ class FakeConversationRepository:
         self.delete_old_calls: list[int] = []
         self.deleted_user_ids: list[int] = []
         self.recap_calls: list[dict[str, object]] = []
+        self.context_summaries: dict[int, tuple[str | None, int]] = dict(
+            context_summaries or {}
+        )
+        self.summary_saves: list[tuple[int, str, int]] = []
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
@@ -89,6 +97,19 @@ class FakeConversationRepository:
 
     async def save_assistant_message(self, conversation_id: int, content: str) -> None:
         self.saved_assistant.append((conversation_id, content))
+
+    async def get_context_summary(
+        self, conversation_id: int
+    ) -> tuple[str | None, int]:
+        return self.context_summaries.get(conversation_id, (None, 0))
+
+    async def save_context_summary(
+        self, conversation_id: int, summary: str, through_message_id: int
+    ) -> None:
+        _, watermark = self.context_summaries.get(conversation_id, (None, 0))
+        if through_message_id >= watermark:
+            self.context_summaries[conversation_id] = (summary, through_message_id)
+            self.summary_saves.append((conversation_id, summary, through_message_id))
 
     async def save_group_message(self, question: IncomingQuestion) -> None:
         self.saved_group_messages.append(question)
@@ -149,6 +170,19 @@ class FakeConversationRepository:
                 moment = moment.replace(tzinfo=timezone.utc)
             return moment < cutoff
 
+        expired_conversation_ids = {
+            item.get("conversation_id")
+            for item in self.stored_messages
+            if is_old(item.get("created_at"))
+            and isinstance(item.get("conversation_id"), int)
+        }
+        summaries_cleared = 0
+        for conversation_id in expired_conversation_ids:
+            if isinstance(conversation_id, int):
+                summary, _ = self.context_summaries.get(conversation_id, (None, 0))
+                if summary is not None:
+                    summaries_cleared += 1
+                self.context_summaries[conversation_id] = (None, 0)
         messages_before = len(self.stored_messages)
         self.stored_messages = [
             item for item in self.stored_messages if not is_old(item.get("created_at"))
@@ -166,6 +200,7 @@ class FakeConversationRepository:
             if item.get("has_messages") or not is_old(item.get("created_at"))
         ]
         return {
+            "context_summaries": summaries_cleared,
             "messages": messages_before - len(self.stored_messages),
             "group_messages": group_before - len(self.stored_group_messages),
             "conversations": conversations_before - len(self.stored_conversations),
@@ -173,6 +208,18 @@ class FakeConversationRepository:
 
     async def delete_user_data(self, user_id: int) -> dict[str, int]:
         self.deleted_user_ids.append(user_id)
+        summaries_cleared = 0
+        affected_conversations = {
+            item.get("conversation_id")
+            for item in self.stored_messages
+            if item.get("telegram_user_id") == user_id
+        }
+        for conversation_id in affected_conversations:
+            if isinstance(conversation_id, int):
+                summary, _ = self.context_summaries.get(conversation_id, (None, 0))
+                if summary is not None:
+                    summaries_cleared += 1
+                self.context_summaries[conversation_id] = (None, 0)
         messages_before = len(self.stored_messages)
         self.stored_messages = [
             item
@@ -186,6 +233,7 @@ class FakeConversationRepository:
             if item.get("telegram_user_id") != user_id
         ]
         return {
+            "conversation_summaries": summaries_cleared,
             "group_messages": group_before - len(self.stored_group_messages),
             "messages": messages_before - len(self.stored_messages),
             "user_preferences": 0,
