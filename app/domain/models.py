@@ -24,9 +24,26 @@ class IncomingQuestion:
 
 
 @dataclass(frozen=True)
+class UserMention:
+    """Anggota grup yang boleh di-mention Telegram pada jawaban.
+
+    ``display_name``/``aliases`` adalah teks polos yang mungkin ditulis AI
+    (nama lengkap, nama depan, atau ``@username``); presentation layer
+    mengubah kemunculan pertamanya menjadi mention ``tg://user?id=...``
+    agar orangnya menerima notifikasi, termasuk yang tidak punya username.
+    """
+
+    user_id: int
+    display_name: str
+    username: str | None = None
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Answer:
     conversation_id: int
     text: str
+    mentions: tuple[UserMention, ...] = ()
 
 
 @dataclass(frozen=True)

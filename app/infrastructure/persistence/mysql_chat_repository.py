@@ -1,6 +1,6 @@
 import aiomysql
 
-from app.domain.models import IncomingQuestion
+from app.domain.models import IncomingQuestion, TelegramUserProfile
 
 
 class MySQLChatRepository:
@@ -165,6 +165,57 @@ class MySQLChatRepository:
                 except Exception:
                     await connection.rollback()
                     raise
+
+    async def list_group_members(self, chat_id: int) -> list[TelegramUserProfile]:
+        """User yang pernah terlihat di grup ini (arsip grup + pesan sesi).
+
+        Bot API tidak bisa mendaftar seluruh anggota grup, jadi daftar ini
+        terbatas pada user yang pesannya pernah diterima/diarsipkan bot.
+        Diurutkan dari yang terakhir beraktivitas agar grup besar tetap
+        memprioritaskan anggota aktif pada batas hasil.
+        """
+        async with self.pool.acquire() as connection:
+            async with connection.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT u.telegram_user_id, u.username, u.first_name,
+                           u.last_name, u.language_code
+                    FROM users AS u
+                    JOIN (
+                        SELECT telegram_user_id,
+                               MAX(sent_at) AS last_seen
+                        FROM group_messages
+                        WHERE telegram_chat_id = %s
+                        GROUP BY telegram_user_id
+                        UNION ALL
+                        SELECT m.telegram_user_id,
+                               MAX(m.created_at) AS last_seen
+                        FROM messages AS m
+                        JOIN conversations AS c ON c.id = m.conversation_id
+                        WHERE c.telegram_chat_id = %s
+                          AND m.telegram_user_id IS NOT NULL
+                        GROUP BY m.telegram_user_id
+                    ) AS activity
+                        ON activity.telegram_user_id = u.telegram_user_id
+                    GROUP BY
+                        u.telegram_user_id, u.username, u.first_name,
+                        u.last_name, u.language_code
+                    ORDER BY MAX(activity.last_seen) DESC
+                    LIMIT 200
+                    """,
+                    (chat_id, chat_id),
+                )
+                rows = await cursor.fetchall()
+        return [
+            TelegramUserProfile(
+                user_id=int(row["telegram_user_id"]),
+                username=row["username"],
+                first_name=row["first_name"],
+                last_name=row["last_name"],
+                language_code=row["language_code"],
+            )
+            for row in rows
+        ]
 
     async def get_group_messages_for_recap(
         self, *, chat_id: int, days_back: int, limit: int

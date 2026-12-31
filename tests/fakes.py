@@ -69,6 +69,10 @@ class FakeConversationRepository:
         stored_group_messages: Iterable[dict[str, object]] | None = None,
         stored_conversations: Iterable[dict[str, object]] | None = None,
         context_summaries: dict[int, tuple[str | None, int]] | None = None,
+        group_members: (
+            dict[int, Iterable[TelegramUserProfile]] | Iterable[TelegramUserProfile] | None
+        ) = None,
+        group_members_by_chat: dict[int, Iterable[TelegramUserProfile]] | None = None,
     ) -> None:
         self._history = [
             {"id": item.get("id", index + 1), **item}
@@ -95,6 +99,25 @@ class FakeConversationRepository:
             context_summaries or {}
         )
         self.summary_saves: list[tuple[int, str, int]] = []
+        if group_members_by_chat is not None:
+            self._group_members = {
+                chat_id: list(members)
+                for chat_id, members in group_members_by_chat.items()
+            }
+        elif isinstance(group_members, dict):
+            self._group_members = {
+                chat_id: list(members) for chat_id, members in group_members.items()
+            }
+        elif group_members is not None:
+            self._group_members = {0: list(group_members)}
+        else:
+            self._group_members = {}
+        self._group_members_all = (
+            list(group_members)
+            if group_members is not None and not isinstance(group_members, dict)
+            else []
+        )
+        self.group_member_calls: list[int] = []
 
     async def get_context_and_save_user_message(
         self, question: IncomingQuestion, limit: int
@@ -120,6 +143,12 @@ class FakeConversationRepository:
 
     async def save_group_message(self, question: IncomingQuestion) -> None:
         self.saved_group_messages.append(question)
+
+    async def list_group_members(self, chat_id: int) -> list[TelegramUserProfile]:
+        self.group_member_calls.append(chat_id)
+        if chat_id in self._group_members:
+            return list(self._group_members[chat_id])
+        return list(self._group_members_all)
 
     async def get_group_messages_for_recap(
         self, *, chat_id: int, days_back: int, limit: int

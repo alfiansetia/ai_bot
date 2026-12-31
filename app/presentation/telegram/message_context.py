@@ -198,7 +198,7 @@ class TelegramMessageContext:
                 await self.acknowledge(message, bot)
             answer = await self.respond_to_message.execute(question)
             await message.reply(
-                format_ai_response(answer.text),
+                format_ai_response(answer.text, answer.mentions),
                 parse_mode="HTML",
             )
         except Exception:

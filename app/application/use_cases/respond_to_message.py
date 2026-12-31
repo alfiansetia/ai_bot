@@ -1,13 +1,20 @@
 import json
 import logging
+import re
 import time
+import unicodedata
 
 from app.application.ports import (
     AIResponder,
     ConversationRepository,
     UserPreferencesRepository,
 )
-from app.domain.models import Answer, IncomingQuestion
+from app.domain.models import (
+    Answer,
+    IncomingQuestion,
+    TelegramUserProfile,
+    UserMention,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +125,273 @@ def resolve_platform_clarification(
         f"{previous_user.strip()}. User mengklarifikasi platform: {platform}. "
         "Cari informasi publik terbaru khusus pada platform tersebut."
     )
+
+
+# Kata umum yang namanya tidak boleh cocok hanya dari satu token biasa,
+# agar nama seperti "Yang" tidak ter-mention pada setiap pertanyaan.
+MENTION_STOPWORDS = frozenset(
+    {
+        "adalah",
+        "aku",
+        "atau",
+        "bisa",
+        "dan",
+        "dari",
+        "dengan",
+        "di",
+        "dia",
+        "ini",
+        "itu",
+        "juga",
+        "kamu",
+        "ke",
+        "pada",
+        "saya",
+        "untuk",
+        "yang",
+    }
+)
+
+# Isyarat bahwa pesan memang ditujukan ke orang yang namanya muncul,
+# misalnya "ucapkan selamat pagi ke Enji" atau "sampaikan ke Enji".
+MENTION_CUES = frozenset(
+    {
+        "beritahu",
+        "beritahukan",
+        "bilang",
+        "halo",
+        "hai",
+        "hei",
+        "ingatkan",
+        "katakan",
+        "kepada",
+        "ke",
+        "kirim",
+        "kirimkan",
+        "mention",
+        "pada",
+        "panggil",
+        "sampaikan",
+        "sapakan",
+        "sapa",
+        "selamat",
+        "tag",
+        "tolong",
+        "tulis",
+        "tuliskan",
+        "ucapkan",
+        "untuk",
+    }
+)
+
+MAX_GROUP_MENTIONS = 3
+
+
+def _match_tokens(value: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", value.casefold())
+    without_marks = "".join(
+        character for character in decomposed if not unicodedata.combining(character)
+    )
+    return re.sub(r"[^0-9a-z]+", " ", without_marks).split()
+
+
+def _compact(value: str) -> str:
+    return "".join(_match_tokens(value))
+
+
+def _within_one_edit(left: str, right: str) -> bool:
+    if abs(len(left) - len(right)) > 1:
+        return False
+    if left == right:
+        return True
+    if len(left) == len(right):
+        return sum(a != b for a, b in zip(left, right, strict=True)) == 1
+    shorter, longer = (left, right) if len(left) < len(right) else (right, left)
+    index = next(
+        (
+            position
+            for position, pair in enumerate(zip(shorter, longer))
+            if pair[0] != pair[1]
+        ),
+        len(shorter),
+    )
+    return shorter[index:] == longer[index + 1 :]
+
+
+def _find_token_sequence(tokens: list[str], sequence: list[str]) -> int | None:
+    if not sequence or len(sequence) > len(tokens):
+        return None
+    for start in range(len(tokens) - len(sequence) + 1):
+        if tokens[start : start + len(sequence)] == sequence:
+            return start
+    return None
+
+
+def _is_directed_at(tokens: list[str], index: int) -> bool:
+    if any(token in MENTION_CUES for token in tokens[max(0, index - 5) : index]):
+        return True
+    return any(
+        token in MENTION_CUES for token in tokens[index + 1 : index + 4]
+    ) and index == 0
+
+
+def _build_user_mention(member: TelegramUserProfile) -> UserMention:
+    full_name = " ".join(
+        part for part in (member.first_name, member.last_name) if part
+    ).strip()
+    display_name = (
+        full_name
+        or (f"@{member.username}" if member.username else str(member.user_id))
+    )
+    aliases: list[str] = []
+    for alias in (
+        full_name or None,
+        member.first_name,
+        f"@{member.username}" if member.username else None,
+        member.username,
+    ):
+        cleaned = alias.strip() if alias else ""
+        if cleaned and cleaned not in aliases:
+            aliases.append(cleaned)
+    return UserMention(
+        user_id=member.user_id,
+        display_name=display_name,
+        username=member.username,
+        aliases=tuple(aliases or [display_name]),
+    )
+
+
+def resolve_group_mentions(
+    text: str,
+    members: list[TelegramUserProfile],
+    *,
+    sender_user_id: int | None = None,
+) -> list[UserMention]:
+    """Cari anggota grup yang menjadi tujuan pesan pada pertanyaan.
+
+    Pencocokan mendukung nama lengkap, nama depan/belakang, username,
+    ``@username``, serta bentuk berkaitan seperti awalan, potongan
+    username, atau selisih satu huruf (mis. "enjii" untuk "Enji").
+    Nama hanya dianggap tujuan bila muncul setelah isyarat pengarahan
+    ("ke", "ucapkan", "sapa", ...), diawali sapaan, atau ditulis sebagai
+    ``@username`` eksplisit, agar pertanyaan tentang seseorang tidak ikut
+    memicu notifikasi mention. Bila beberapa anggota sama kuatnya,
+    maksimal ``MAX_GROUP_MENTIONS`` kandidat terkuat dikembalikan.
+    """
+    query_tokens = _match_tokens(text)
+    if not query_tokens:
+        return []
+    handles = {
+        _compact(handle) for handle in re.findall(r"@([A-Za-z0-9_]+)", text)
+    }
+    handles.discard("")
+
+    candidates: list[tuple[int, int, UserMention]] = []
+    for order, member in enumerate(members):
+        if sender_user_id is not None and member.user_id == sender_user_id:
+            continue
+        full_name = " ".join(
+            part for part in (member.first_name, member.last_name) if part
+        )
+        name_tokens = [
+            token
+            for token in _match_tokens(full_name)
+            if token not in MENTION_STOPWORDS
+        ]
+        username_tokens = [
+            token
+            for token in _match_tokens(member.username or "")
+            if token not in MENTION_STOPWORDS
+        ]
+        alias_tokens = name_tokens + username_tokens
+        username_compact = _compact(member.username or "")
+        full_compact = _compact(full_name)
+
+        score = 0
+        match_index: int | None = None
+        explicit_handle = bool(username_compact and username_compact in handles)
+        if explicit_handle:
+            score = 100
+            match_index = next(
+                (
+                    index
+                    for index, token in enumerate(query_tokens)
+                    if token in username_tokens
+                ),
+                0,
+            )
+
+        if score < 90:
+            phrase_index = _find_token_sequence(query_tokens, _match_tokens(full_name))
+            if phrase_index is not None and len(_match_tokens(full_name)) >= 2:
+                score, match_index = 90, phrase_index
+
+        if score < 80:
+            for index, token in enumerate(query_tokens):
+                if token in MENTION_STOPWORDS:
+                    continue
+                token_score = 0
+                if username_compact and token == username_compact:
+                    token_score = 80
+                elif token in alias_tokens:
+                    token_score = 70
+                elif len(token) >= 3 and any(
+                    len(alias) >= 3
+                    and (alias.startswith(token) or token.startswith(alias))
+                    for alias in alias_tokens
+                ):
+                    token_score = 50
+                elif len(token) >= 3 and (
+                    (username_compact and token in username_compact)
+                    or (full_compact and token in full_compact)
+                ):
+                    token_score = 45
+                elif len(token) >= 4 and any(
+                    _within_one_edit(token, alias) for alias in alias_tokens
+                ):
+                    token_score = 30
+                if token_score > score:
+                    score, match_index = token_score, index
+                    if score >= 80:
+                        break
+
+        if score == 0 or match_index is None:
+            continue
+        if explicit_handle or _is_directed_at(query_tokens, match_index):
+            candidates.append((score, order, _build_user_mention(member)))
+
+    if not candidates:
+        return []
+    best_score = max(score for score, _, _ in candidates)
+    tied = [item for item in candidates if item[0] == best_score]
+    tied.sort(key=lambda item: item[1])
+    return [mention for _, _, mention in tied[:MAX_GROUP_MENTIONS]]
+
+
+def ensure_mentions_in_text(
+    response: str, mentions: tuple[UserMention, ...]
+) -> str:
+    """Pastikan tiap target disebut dalam jawaban teks polos.
+
+    Bila AI menjawab tanpa nama/@username target, nama tampilan target
+    disisipkan sebagai sapaan di awal jawaban; presentation layer lalu
+    mengubah kemunculan pertamanya menjadi mention Telegram asli.
+    """
+    missing: list[str] = []
+    for mention in mentions:
+        present = any(
+            re.search(
+                rf"(?<![\w@]){re.escape(alias)}(?![\w])",
+                response,
+                re.IGNORECASE,
+            )
+            for alias in mention.aliases
+        )
+        if not present:
+            missing.append(mention.display_name)
+    if not missing:
+        return response
+    return f"{', '.join(missing)}, {response}"
 
 
 HISTORY_SEARCH_TOOL: dict[str, object] = {
@@ -285,7 +559,54 @@ class RespondToMessage:
                     ),
                 },
             )
+        # Di grup, cari anggota yang menjadi tujuan pesan (mis. "ucapkan
+        # selamat pagi ke Enji") dari daftar user yang pernah terlihat di
+        # grup ini. Kegagalan pencarian tidak menggagalkan jawaban.
+        mentions: tuple[UserMention, ...] = ()
+        if question.chat_id < 0:
+            try:
+                members = await self.conversations.list_group_members(
+                    question.chat_id
+                )
+            except Exception as error:
+                logger.warning(
+                    "Pembacaan anggota grup gagal: %s", type(error).__name__
+                )
+                members = []
+            if members:
+                mentions = tuple(
+                    resolve_group_mentions(
+                        question.text,
+                        members,
+                        sender_user_id=question.user.user_id,
+                    )
+                )
         messages.append({"role": "user", "content": question.text})
+        if mentions:
+            messages.insert(
+                len(messages) - 1,
+                {
+                    "role": "system",
+                    "content": (
+                        "Anggota grup berikut menjadi tujuan pesan pengguna: "
+                        + json.dumps(
+                            [
+                                {
+                                    "display_name": mention.display_name,
+                                    "username": mention.username,
+                                }
+                                for mention in mentions
+                            ],
+                            ensure_ascii=False,
+                        )
+                        + ". Jika jawaban menyapa atau mengarahkan pesan "
+                        "kepada orang tersebut, sebut nama persis "
+                        "display_name atau @username-nya agar sistem "
+                        "mengubahnya menjadi mention Telegram asli. "
+                        "Jangan mengarang username lain."
+                    ),
+                },
+            )
         tools = [HISTORY_SEARCH_TOOL] if question.allow_history_search else []
         persona = (
             await self.preferences.get_persona(question.user.user_id)
@@ -406,6 +727,8 @@ class RespondToMessage:
                 )
         if not response:
             response = "Maaf, saya belum bisa menyelesaikan permintaan itu."
+        if mentions and response != "Maaf, saya belum bisa menyelesaikan permintaan itu.":
+            response = ensure_mentions_in_text(response, mentions)
         response = response[:4000]
         logger.info(
             "ai_response chat_id=%s user_id=%s duration_ms=%s "
@@ -418,4 +741,6 @@ class RespondToMessage:
             web_search,
         )
         await self.conversations.save_assistant_message(conversation_id, response)
-        return Answer(conversation_id=conversation_id, text=response)
+        return Answer(
+            conversation_id=conversation_id, text=response, mentions=mentions
+        )
