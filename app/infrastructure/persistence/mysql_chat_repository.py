@@ -46,9 +46,13 @@ class MySQLChatRepository:
                     conversation_id = cursor.lastrowid
                     await cursor.execute(
                         """
-                        SELECT id, role, content FROM messages
-                        WHERE conversation_id = %s
-                        ORDER BY id DESC LIMIT %s
+                        SELECT m.id, m.role, m.content, m.telegram_user_id,
+                               u.username, u.first_name, u.last_name
+                        FROM messages AS m
+                        LEFT JOIN users AS u
+                            ON u.telegram_user_id = m.telegram_user_id
+                        WHERE m.conversation_id = %s
+                        ORDER BY m.id DESC LIMIT %s
                         """,
                         (conversation_id, max(0, limit)),
                     )
@@ -71,7 +75,27 @@ class MySQLChatRepository:
                     await connection.rollback()
                     raise
         history = [
-            {"id": row["id"], "role": row["role"], "content": row["content"]}
+            {
+                "id": row["id"],
+                "role": row["role"],
+                "content": row["content"],
+                "user_id": row["telegram_user_id"],
+                "username": row["username"],
+                "name": " ".join(
+                    part
+                    for part in (row["first_name"], row["last_name"])
+                    if part
+                )
+                or (
+                    f"@{row['username']}"
+                    if row["username"]
+                    else (
+                        str(row["telegram_user_id"])
+                        if row["telegram_user_id"] is not None
+                        else None
+                    )
+                ),
+            }
             for row in reversed(rows)
         ]
         return conversation_id, history
