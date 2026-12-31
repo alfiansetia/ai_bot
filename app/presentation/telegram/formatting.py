@@ -51,9 +51,16 @@ def _apply_mentions(
 
             def replace(match: re.Match[str]) -> str:
                 placeholder = f"\ue000{len(anchors)}\ue001"
+                # Tampilkan @username bila ada agar terlihat jelas sebagai
+                # mention; tanpa username, nama adalah satu-satunya label
+                # yang bisa dipakai tautan tg://user?id=... .
+                label = (
+                    html.escape(f"@{mention.username.lstrip('@')}")
+                    if mention.username
+                    else match.group(0)
+                )
                 anchors.append(
-                    f'<a href="tg://user?id={mention.user_id}">'
-                    f"{match.group(0)}</a>"
+                    f'<a href="tg://user?id={mention.user_id}">{label}</a>'
                 )
                 return placeholder
 

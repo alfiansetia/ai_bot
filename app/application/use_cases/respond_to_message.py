@@ -154,33 +154,49 @@ MENTION_STOPWORDS = frozenset(
 
 # Isyarat bahwa pesan memang ditujukan ke orang yang namanya muncul,
 # misalnya "ucapkan selamat pagi ke Enji" atau "sampaikan ke Enji".
-MENTION_CUES = frozenset(
+# Kata depan dan kata bantuan dicocokkan persis; kata kerja pengarahan
+# dicocokkan dari potongan katanya agar bentuk informal ikut tertangkap,
+# misalnya "ucapin slmt pagi buat enji" atau "sampein ke enji".
+MENTION_CUE_WORDS = frozenset(
     {
-        "beritahu",
-        "beritahukan",
-        "bilang",
-        "halo",
-        "hai",
-        "hei",
-        "ingatkan",
-        "katakan",
+        "bagi",
+        "buat",
+        "bwt",
         "kepada",
         "ke",
-        "kirim",
-        "kirimkan",
-        "mention",
+        "minta",
         "pada",
-        "panggil",
-        "sampaikan",
-        "sapakan",
-        "sapa",
-        "selamat",
-        "tag",
         "tolong",
-        "tulis",
-        "tuliskan",
-        "ucapkan",
         "untuk",
+    }
+)
+MENTION_CUE_STEMS = (
+    "beritah",
+    "bilang",
+    "ingat",
+    "kabar",
+    "kirim",
+    "mention",
+    "panggil",
+    "samp",
+    "sapa",
+    "tag",
+    "titip",
+    "tulis",
+    "ucap",
+)
+MENTION_GREETINGS = frozenset(
+    {
+        "hai",
+        "halo",
+        "hei",
+        "malam",
+        "pagi",
+        "selamet",
+        "selamat",
+        "siang",
+        "slmt",
+        "sore",
     }
 )
 
@@ -227,12 +243,23 @@ def _find_token_sequence(tokens: list[str], sequence: list[str]) -> int | None:
     return None
 
 
+def _is_mention_cue(token: str) -> bool:
+    return token in MENTION_CUE_WORDS or any(
+        stem in token for stem in MENTION_CUE_STEMS
+    )
+
+
 def _is_directed_at(tokens: list[str], index: int) -> bool:
-    if any(token in MENTION_CUES for token in tokens[max(0, index - 5) : index]):
+    if any(
+        _is_mention_cue(token) for token in tokens[max(0, index - 5) : index]
+    ):
         return True
-    return any(
-        token in MENTION_CUES for token in tokens[index + 1 : index + 4]
-    ) and index == 0
+    if index > 0 and tokens[index - 1] in MENTION_GREETINGS:
+        return True
+    return index == 0 and any(
+        token in MENTION_GREETINGS or _is_mention_cue(token)
+        for token in tokens[index + 1 : index + 4]
+    )
 
 
 def _build_user_mention(member: TelegramUserProfile) -> UserMention:
